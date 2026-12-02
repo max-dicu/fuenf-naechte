@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>5 Nächte mit Ruslan</title>
+<meta name="description" content="Eingesperrt in einer endlos langen Garage. Finde die Schlüssel, bevor Ruslan dich findet. Horror für 1–3 Spieler.">
+<meta name="theme-color" content="#050505">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#050505;color:#e8e0d4;font-family:Oswald,Arial,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+#c{position:fixed;left:0;top:0;display:block}
+.hide{display:none!important}
+button{font-family:inherit;cursor:pointer}
+/* Menü */
+#menu{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;background:radial-gradient(ellipse at 50% 40%,rgba(40,0,0,.35),rgba(0,0,0,.92) 70%);overflow:auto}
+h1{margin:0;font:400 clamp(38px,8vw,90px) 'Special Elite',serif;color:#c8201a;letter-spacing:.05em;text-shadow:0 0 30px #600,3px 3px 0 #000;text-align:center;line-height:.95}
+.tag{font-family:'Special Elite';color:#9a8a7a;margin:6px 0 14px;text-align:center}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:6px 0;max-width:760px}
+.mb{border:1px solid #5a2a24;background:rgba(20,10,8,.85);color:#e8e0d4;padding:10px 14px;border-radius:8px;font-size:17px;letter-spacing:.04em;min-width:120px}
+.mb small{display:block;font-size:11px;color:#9a8a7a;font-family:Arial}
+.mb.sel{border-color:#ff3a2a;box-shadow:0 0 0 1px #ff3a2a inset;background:rgba(80,10,6,.8)}
+.mb:disabled{opacity:.35}
+.big{font-size:24px;padding:14px 34px;background:#8a1410;border-color:#ff3a2a}
+#code{background:#140a08;border:1px solid #5a2a24;color:#fff;font:700 18px Oswald;padding:9px;border-radius:8px;width:120px;text-transform:uppercase;letter-spacing:3px;text-align:center}
+#netInfo{font:14px Arial;color:#b8a898;text-align:center;margin:6px 0}
+.lbl{font:13px Arial;color:#8a7a6a;margin-top:8px}
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+#day{position:absolute;left:14px;top:12px;font-size:22px;letter-spacing:.08em;text-shadow:0 2px 4px #000}
+#inv{position:absolute;left:14px;top:44px;font-size:16px;color:#d8c8b0;text-shadow:0 2px 4px #000}
+#obj{position:absolute;left:14px;top:70px;font:13px Arial;color:#a89888;max-width:46vw;text-shadow:0 1px 3px #000}
+#stamB{position:absolute;left:14px;bottom:18px;width:140px;height:6px;background:rgba(255,255,255,.12);border-radius:3px}#stam{height:100%;background:#d8c8a0;border-radius:3px}
+#prompt{position:absolute;left:50%;top:58%;transform:translateX(-50%);font-size:20px;background:rgba(0,0,0,.6);padding:6px 16px;border-radius:8px;border:1px solid #5a2a24;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+#prompt.no{color:#c88}
+#toast{position:absolute;left:50%;top:15%;transform:translateX(-50%);font-size:20px;background:rgba(20,0,0,.75);padding:8px 18px;border-radius:8px;opacity:0;transition:opacity .3s;text-align:center;max-width:90vw}
+#toast.on{opacity:1}
+#sub{position:absolute;left:50%;bottom:14%;transform:translateX(-50%);font:italic 20px 'Special Elite';text-shadow:0 2px 4px #000;opacity:0;transition:opacity .3s;text-align:center;max-width:86vw}#sub.on{opacity:1}
+#dayBig{position:absolute;left:50%;top:38%;transform:translateX(-50%);font:400 clamp(40px,8vw,80px) 'Special Elite';color:#c8201a;opacity:0;text-shadow:0 0 20px #600}
+#dayBig.on{animation:dayIn 3.2s ease}@keyframes dayIn{0%{opacity:0}20%,70%{opacity:1}100%{opacity:0}}
+#vig{position:fixed;inset:0;pointer-events:none;z-index:9;box-shadow:inset 0 0 180px rgba(160,0,0,.75);opacity:0;transition:opacity .4s}
+#dark{position:fixed;inset:0;pointer-events:none;z-index:8;background:#000;opacity:0;transition:opacity .8s}
+#red{position:fixed;inset:0;pointer-events:none;z-index:30;background:#600;opacity:0;transition:opacity .2s}#red.on{opacity:.7}
+#cross{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:rgba(255,255,255,.5)}
+/* Overlays */
+.ov{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.85);text-align:center;padding:16px}
+.ov h2{font:400 clamp(30px,6vw,60px) 'Special Elite';color:#c8201a;margin:0 0 8px}
+/* Film */
+#film{position:fixed;inset:0;z-index:35;pointer-events:auto}
+#film .bars{position:absolute;inset:0;pointer-events:none;background:linear-gradient(#000 0,#000 8%,transparent 8%,transparent 92%,#000 92%)}
+#fsub{position:absolute;left:50%;bottom:11%;transform:translateX(-50%);width:min(900px,92vw);text-align:center;font:italic 22px 'Special Elite';text-shadow:0 2px 6px #000}
+#ftitle{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font:400 clamp(34px,7vw,80px) 'Special Elite';color:#c8201a;text-shadow:0 0 30px #600;opacity:0;transition:opacity 1s;text-align:center;width:92vw}
+#ffade,#fred{position:absolute;inset:0;pointer-events:none}#ffade{background:#000}#fred{background:#700;opacity:0}
+#fskip{position:absolute;right:14px;bottom:12px;font:12px Arial;opacity:.6}
+/* Touch */
+#touch{position:fixed;inset:0;pointer-events:none;z-index:12}
+#joy{display:none;position:fixed;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25)}#joyK{position:absolute;left:32px;top:32px;width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.35)}
+.tb{position:fixed;pointer-events:auto;width:66px;height:66px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,10,8,.55);color:#fff;font:700 15px Oswald}.tb.on{background:rgba(160,30,20,.7)}
+#tUse{right:22px;bottom:28px;width:82px;height:82px;font-size:24px}#tCrouch{right:118px;bottom:24px}#tRun{right:22px;bottom:124px}#tFlash{right:118px;bottom:108px;width:56px;height:56px}#tPause{right:14px;top:12px;width:46px;height:46px}
+@media (max-height:500px){#obj{display:none}#day{font-size:18px}#inv{font-size:14px;top:36px}#prompt{top:52%;font-size:16px}#sub{font-size:16px;bottom:22%}.tb{width:56px;height:56px}#tUse{width:70px;height:70px}#tCrouch{right:100px}#tRun{bottom:104px}#tFlash{right:100px;bottom:92px;width:48px;height:48px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="menu">
+  <h1>5 NÄCHTE<br>MIT RUSLAN</h1>
+  <div class="tag">Eingesperrt in einer endlos langen Garage. Er hört alles.</div>
+  <div class="lbl">SCHWIERIGKEIT</div><div class="row" id="diffs"></div>
+  <div class="lbl">WER BIST DU?</div><div class="row" id="whos"></div>
+  <div class="row"><button class="mb" id="bots">🤖 Bots: 0</button><button class="mb" id="bHost">👥 Raum erstellen</button><input id="code" placeholder="CODE" maxlength="6"><button class="mb" id="bJoin">Beitreten</button></div>
+  <div id="netInfo"></div>
+  <button class="mb big" id="bStart">▶ SPIELEN</button>
+  <div class="lbl" style="max-width:640px;text-align:center">WASD laufen · Maus umsehen · Shift rennen · C ducken · F Taschenlampe · E benutzen (bei Brettern/Carolina halten) · ESC Pause<br>Ruslan kann nicht in den Keller. Aber dort unten wohnt jemand anderes.</div>
+</div>
+<div id="hud" class="hide"><div id="day"></div><div id="inv"></div><div id="obj"></div><div id="stamB"><div id="stam"></div></div><div id="prompt" class="hide"></div><div id="toast"></div><div id="sub"></div><div id="dayBig"></div><div id="cross"></div></div>
+<div id="vig"></div><div id="dark"></div><div id="red"></div>
+<div id="touch" class="hide"><div id="joy"><div id="joyK"></div></div><button class="tb" id="tUse">E</button><button class="tb" id="tCrouch">DUCK</button><button class="tb" id="tRun">LAUF</button><button class="tb" id="tFlash">🔦</button><button class="tb" id="tPause">II</button></div>
+<div id="caught" class="ov hide"><h2>ERWISCHT</h2><div id="caughtTxt" style="font-size:20px;margin-bottom:16px"></div><button class="mb big" id="cGo">WEITER</button></div>
+<div id="pause" class="ov hide"><h2>PAUSE</h2><div class="row"><button class="mb big" id="pRes">WEITER</button><button class="mb" id="pMenu">MENÜ</button></div></div>
+<div id="end" class="ov hide"><h2 id="endT"></h2><div id="endD" style="font-size:20px;max-width:640px"></div><div id="endWins" style="margin:12px 0;color:#9a8a7a"></div><button class="mb big" id="eMenu">NOCHMAL</button></div>
+<div id="film" class="hide"><div class="bars"></div><div id="ftitle"></div><div id="fsub"></div><div id="fred"></div><div id="ffade"></div><div id="fskip">Leertaste / Antippen = überspringen</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="js/world.js?v=1"></script>
+<script src="js/chars.js?v=1"></script>
+<script src="js/films.js?v=1"></script>
+<script src="js/game.js?v=1"></script>
+<script>document.getElementById('film').addEventListener('click',()=>window.FILM&&FILM.skip());document.getElementById('film').addEventListener('touchstart',(e)=>{e.preventDefault();window.FILM&&FILM.skip();},{passive:false});</script>
+<script src="bday.js?v=1"></script>
+</body>
+</html>
