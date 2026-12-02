@@ -86,10 +86,11 @@ h1{margin:0;font:400 clamp(38px,8vw,90px) 'Special Elite',serif;color:#c8201a;le
 <script src="js/world.js?v=6"></script>
 <script src="js/apo.js?v=6"></script><script src="js/chars.js?v=6"></script>
 <script src="js/films.js?v=7"></script>
-<script src="js/game.js?v=20261202u"></script>
+<script src="js/game.js?v=20261203t"></script>
 <script>document.getElementById('film').addEventListener('click',()=>window.FILM&&FILM.skip());document.getElementById('film').addEventListener('touchstart',(e)=>{e.preventDefault();window.FILM&&FILM.skip();},{passive:false});</script>
 <script src="bday.js?v=1"></script>
 <script src="advent-core.js?v=20261202p"></script><script src="js/advent.js?v=6"></script>
 <script src="feste.js?v=1"></script><script>try{FESTE.start({menu:'#menu'})}catch(e){}</script>
+<script>(function(){var U=1796256000000;if(Date.now()>=U)return;var b=document.createElement("button");b.textContent="🎬 TRAILER ANSEHEN · nur bis 1 Uhr";b.style.cssText="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;padding:12px 22px;font:700 18px Arial;color:#fff;background:linear-gradient(90deg,#ff2a6a,#7a0a0a);border:2px solid #fff;border-radius:10px;cursor:pointer;box-shadow:0 4px 20px #000";b.onclick=function(){window.FN_TRAILER&&FN_TRAILER()};document.body.appendChild(b);var iv=setInterval(function(){var m=document.getElementById("menu");var on=Date.now()<U;if(!on){b.remove();clearInterval(iv);return;}b.style.display=m&&!m.classList.contains("hide")?"block":"none";},400);})();</script>
 </body>
 </html>

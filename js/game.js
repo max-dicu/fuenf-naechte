@@ -288,6 +288,7 @@
   // Vorschau: alle Filme hintereinander (nur kurz verfügbar, bis 04.12.2026)
   if (DEBUG || Date.now() < new Date('2026-12-04T00:00:00').getTime()) { const fb = document.createElement('button'); fb.id = 'bFilms'; fb.className = $('bStart').className; fb.textContent = '🎬 Alle Filme ansehen (Vorschau)'; fb.style.cssText = 'margin-top:8px;background:#3a0a0a;border-color:#a33'; $('bStart').insertAdjacentElement('afterend', fb);
     fb.onclick = () => { au(); const L = ['intro', 'caroScene', 'nina', 'bernhard', 'caro', 'over']; let i = 0; S.state = 'film'; $('menu').classList.add('hide'); const next = () => { if (i >= L.length) { S.state = 'menu'; $('menu').classList.remove('hide'); return; } FILM.play(L[i++], R, next); }; next(); }; }
+  window.FN_TRAILER = () => { au(); buildWorld(); S.state = 'film'; $('menu').classList.add('hide'); FILM.play('intro', R, () => { S.state = 'menu'; $('menu').classList.remove('hide'); }); };
   function startIntro() { buildWorld(); S.state = 'film'; $('menu').classList.add('hide'); FILM.play('intro', R, () => startGame(true)); }
   function startGame(fromIntro) {
     buildWorld(); if (!RU) { setupGraph(); spawnChars(); } W.makeCreaks(S.diff); placeItems();
