@@ -8,12 +8,19 @@
   // ---------- Renderer (scharf, nicht verzerrt) ----------
   const canvas = $('c');
   const R = new T.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
-  R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
-  const scene = new T.Scene(); scene.background = new T.Color(0x020203); scene.fog = new T.FogExp2(0x050507, .055);
+  R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.NoToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+  const scene = new T.Scene(); scene.background = new T.Color(0x010101); scene.fog = new T.FogExp2(0x030304, .075);
+  // ---------- Düsterer Bildfilter (wie Richards): kleinere Auflösung, Körnung, Vignette, kalte entsättigte Farben ----------
+  const POST = window.POST = (() => { const rt = new T.WebGLRenderTarget(2, 2, { minFilter: T.LinearFilter, magFilter: T.NearestFilter }); rt.texture.encoding = T.sRGBEncoding;
+    const mat = new T.ShaderMaterial({ uniforms: { t: { value: null }, time: { value: 0 }, res: { value: new T.Vector2(1, 1) }, red: { value: 0 } }, depthTest: false, depthWrite: false,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: 'uniform sampler2D t; uniform float time, red; uniform vec2 res; varying vec2 vUv; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n void main(){ vec2 uv = vUv; float ca = .0018; vec3 c = vec3(texture2D(t, uv + vec2(ca, 0.)).r, texture2D(t, uv).g, texture2D(t, uv - vec2(ca, 0.)).b); float l = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l), c, .58); c *= vec3(.9, 1.0, .86); c = pow(c, vec3(1.15)); float v = smoothstep(1.0, .28, length((uv - .5) * vec2(1.2, 1.))); c *= mix(.22, 1., v); c += (h(floor(uv * res) + fract(time) * 91.) - .5) * .1; c *= .95 + .05 * sin(uv.y * res.y * 3.14159); c = mix(c, vec3(c.r * 1.5 + .1, c.g * .25, c.b * .25), red); gl_FragColor = vec4(c, 1.); }' });
+    const ps = new T.Scene(); ps.add(new T.Mesh(new T.PlaneGeometry(2, 2), mat)); const pc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    return { mat, resize(w, h) { const s = Math.min(1, 560 / w); rt.setSize(Math.max(2, Math.floor(w * s)), Math.max(2, Math.floor(h * s))); mat.uniforms.res.value.set(rt.width, rt.height); }, render(sc, cam, time) { mat.uniforms.time.value = time || 0; R.setRenderTarget(rt); R.render(sc, cam); R.setRenderTarget(null); mat.uniforms.t.value = rt.texture; R.render(ps, pc); } }; })();
   const camera = new T.PerspectiveCamera(72, 1, .05, 300);
-  function resize() { const w = (window.visualViewport ? visualViewport.width : innerWidth) | 0, h = (window.visualViewport ? visualViewport.height : innerHeight) | 0; R.setPixelRatio(Math.min(devicePixelRatio || 1, isTouch ? 1.6 : 2)); R.setSize(w, h, false); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; camera.aspect = w / h; camera.updateProjectionMatrix(); if (window.FILM) FILM.resize(w, h); }
+  function resize() { const w = (window.visualViewport ? visualViewport.width : innerWidth) | 0, h = (window.visualViewport ? visualViewport.height : innerHeight) | 0; R.setPixelRatio(Math.min(devicePixelRatio || 1, isTouch ? 1.6 : 2)); R.setSize(w, h, false); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; camera.aspect = w / h; camera.updateProjectionMatrix(); if (window.POST) POST.resize(w, h); if (window.FILM) FILM.resize(w, h); }
   addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250)); if (window.visualViewport) visualViewport.addEventListener('resize', resize); resize();
-  scene.add(new T.HemisphereLight(0x4a5060, 0x0a0806, .35));
+  scene.add(new T.HemisphereLight(0x3a4050, 0x080604, .14));
   const flash = new T.SpotLight(0xfff2d8, 1.15, 24, .55, .5, 1.7); flash.castShadow = !isTouch; flash.shadow.mapSize.set(512, 512); camera.add(flash); flash.position.set(.15, -.12, 0); flash.target.position.set(0, 0, -1); camera.add(flash.target); scene.add(camera);
   // ---------- Speicher / Einstellungen ----------
   const SKEY = 'fuenfnaechte-v1'; let SV = { best: {}, wins: [], set: { sens: 1, vol: .8 }, name: '' }; try { Object.assign(SV, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* neu */ }
@@ -24,7 +31,7 @@
   let built = false;
   function buildWorld() { if (built) return; built = true; W.build(scene, S.diff); }
   // ---------- Spieler ----------
-  const P = { x: 7, y: 0, z: 4, yaw: Math.PI, pitch: 0, vy: 0, crouch: false, run: false, stam: 1, flash: true, ground: true, climb: null, who: 'richard', walkT: 0 };
+  const P = { x: 11, y: 0, z: 4, yaw: Math.PI, pitch: 0, vy: 0, crouch: false, run: false, stam: 1, flash: true, ground: true, climb: null, who: 'richard', walkT: 0 };
   const PR = .28;
   function groundAt(x, z, yMax) { let h = -50; for (const b of W.boxes) { if (b.y1 <= yMax + .001 && b.y1 > h && x > b.x0 - .12 && x < b.x1 + .12 && z > b.z0 - .12 && z < b.z1 + .12) h = b.y1; } return h; }
   function collide(o, r, feet, hgt, step) { for (const b of W.boxes) { if (b.y1 <= feet + step || b.y0 >= feet + hgt) continue; const cx = clamp(o.x, b.x0, b.x1), cz = clamp(o.z, b.z0, b.z1); const dx = o.x - cx, dz = o.z - cz, d2 = dx * dx + dz * dz; if (d2 >= r * r) continue; if (d2 > 1e-8) { const d = Math.sqrt(d2); o.x += dx / d * (r - d); o.z += dz / d * (r - d); } else { const l = o.x - b.x0, rr = b.x1 - o.x, t = o.z - b.z0, bb = b.z1 - o.z, m = Math.min(l, rr, t, bb); if (m === l) o.x = b.x0 - r; else if (m === rr) o.x = b.x1 + r; else if (m === t) o.z = b.z0 - r; else o.z = b.z1 + r; } } }
@@ -78,7 +85,7 @@
   // ---------- Figuren ----------
   let RU = null, N2 = null, CARO = null, PUS = [], ME = null; const OTHERS = new Map();
   function spawnChars() {
-    RU = Object.assign(CH.ruslan(), { x: 7, y: 0, z: 70, yaw: 0, state: 'patrol', path: [], tgt: null, lost: 0, cd: 0, voiceT: 8, stepT: 0, climbT: 0, throwCd: 8 }); scene.add(RU.g);
+    RU = Object.assign(CH.ruslan(), { x: 11, y: 0, z: 70, yaw: 0, state: 'patrol', path: [], tgt: null, lost: 0, cd: 0, voiceT: 8, stepT: 0, climbT: 0, throwCd: 8 }); scene.add(RU.g);
     N2 = Object.assign(CH.nina2(), { x: 19, y: -4, z: 98, yaw: 0, state: 'wander', path: [], tgt: null, lost: 0, vt: 5 }); scene.add(N2.g);
     CARO = Object.assign(CH.carolina(), {}); CARO.g.position.set(W.table.x, W.table.y + .05, W.table.z); CARO.g.rotation.set(-Math.PI / 2, 0, Math.PI / 2); scene.add(CARO.g);
     for (const [x, y, z] of [[5, 0, 50], [10, -4, 60]]) { const p = Object.assign(CH.pusha(), { x, y, z, yaw: 0, tx: x, tz: z, t: 0 }); p.g.position.set(x, y, z); scene.add(p.g); PUS.push(p); }
@@ -122,7 +129,7 @@
     if (moved > .001 && Math.floor(P.walkT) !== P.lastStep) { P.lastStep = Math.floor(P.walkT); if (!P.crouch) { snd.step(P, run ? .14 : .06); noise(P.x, P.y, P.z, run ? 9 : 2.5); } for (const c of W.creaks) if (Math.abs(c.y - P.y) < 1 && Math.hypot(c.x - P.x, c.z - P.z) < c.r) { snd.creak(P); noise(P.x, P.y, P.z, P.crouch ? 8 : 14); if (!S.creakTip) { S.creakTip = 1; toast('⚠ Der Boden knarrt! Ruslan hat das gehört …', 2.5); } } }
     P.moving = moved > .001; P.running = run;
   }
-  function respawnPlayer() { Object.assign(P, { x: 7 + rnd(-1, 1), y: 0, z: 4, yaw: Math.PI, pitch: 0, vy: 0, climb: null, crouch: false, run: false, stam: 1 }); }
+  function respawnPlayer() { Object.assign(P, { x: 11 + rnd(-1, 1), y: 0, z: 4, yaw: Math.PI, pitch: 0, vy: 0, climb: null, crouch: false, run: false, stam: 1 }); }
   // ---------- Interaktion ----------
   let holdT = 0, CUR = null;
   function interactables() {
@@ -213,8 +220,8 @@
   function updateBots(dt) { let i = 0; for (const o of OTHERS.values()) { if (!o.bot) continue; i++; const ang = P.yaw + (i % 2 ? .9 : -.9), want = { x: P.x + Math.sin(ang) * 1.6, z: P.z + Math.cos(ang) * 1.6 }; if (Math.abs(o.y - P.y) > 1.5) { o.x = P.x; o.y = P.y; o.z = P.z; } const dx = want.x - o.x, dz = want.z - o.z, d = Math.hypot(dx, dz); const sp = d > 2.5 ? 4 : d > .4 ? 2.4 : 0; if (sp) { o.x += dx / d * sp * dt; o.z += dz / d * sp * dt; o.yaw = Math.atan2(dx, dz); } const q = { x: o.x, z: o.z }; collide(q, .25, o.y, 1.4, .32); o.x = q.x; o.z = q.z; const g = groundAt(o.x, o.z, o.y + .4); if (g > -40) o.y = g; o.crouch = P.crouch; o.model.anim(P.crouch ? 'crouch' : sp > 3 ? 'run' : sp ? 'walk' : 'idle', dt, 1); o.model.g.position.set(o.x, o.y, o.z); o.model.g.rotation.y = o.yaw; } }
   // ---------- Gefangen / Tage ----------
   function caught(why) { if (S.state !== 'play') return; if (S.net && !S.host) return; S.state = 'caughtFx'; S.cT = 0; snd.scream(); $('red').classList.add('on'); if (S.net) netSend('x', { a: 'caught', why }); doCaught(why); }
-  function doCaught(why) { S.state = 'caughtFx'; S.cT = 0; $('caughtTxt').textContent = why; $('caught').classList.remove('hide'); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { /* egal */ } }
-  function nextDay(why) { if (S.day >= 5) { ending('over'); return; } S.day++; S.dayT = DIFF[S.diff].day; respawnPlayer(); Object.assign(RU, { x: 7, y: 0, z: 70, state: 'patrol', path: [], tgt: null, climb: null }); Object.assign(N2, { x: 19, y: -4, z: 98, state: 'wander', path: [] }); for (const p of PROJ) scene.remove(p.m); PROJ.length = 0; S.power = true; S.powerT = rnd(50, 100); $('dayBig').textContent = 'TAG ' + S.day + ' / 5'; $('dayBig').classList.remove('on'); void $('dayBig').offsetWidth; $('dayBig').classList.add('on'); toast(why || ('Tag ' + S.day + ': Ruslan ist noch wütender.'), 3.5); if (S.day >= 4) setTimeout(() => toast('⚠ Ab heute wirft Ruslan mit Speckbällen – ausweichen!', 4), 3800); if (S.net && S.host) netSend('x', { a: 'day', day: S.day }); }
+  function doCaught(why) { POST.mat.uniforms.red.value = 1; S.state = 'caughtFx'; S.cT = 0; $('caughtTxt').textContent = why; $('caught').classList.remove('hide'); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { /* egal */ } }
+  function nextDay(why) { if (S.day >= 5) { ending('over'); return; } S.day++; S.dayT = DIFF[S.diff].day; respawnPlayer(); Object.assign(RU, { x: 11, y: 0, z: 70, state: 'patrol', path: [], tgt: null, climb: null }); Object.assign(N2, { x: 19, y: -4, z: 98, state: 'wander', path: [] }); for (const p of PROJ) scene.remove(p.m); PROJ.length = 0; S.power = true; S.powerT = rnd(50, 100); $('dayBig').textContent = 'TAG ' + S.day + ' / 5'; $('dayBig').classList.remove('on'); void $('dayBig').offsetWidth; $('dayBig').classList.add('on'); toast(why || ('Tag ' + S.day + ': Ruslan ist noch wütender.'), 3.5); if (S.day >= 4) setTimeout(() => toast('⚠ Ab heute wirft Ruslan mit Speckbällen – ausweichen!', 4), 3800); if (S.net && S.host) netSend('x', { a: 'day', day: S.day }); }
   // ---------- Enden ----------
   function ending(kind) { if (S.state === 'film' || S.state === 'end') return; if (S.net && S.host) netSend('x', { a: 'end', kind }); playEnding(kind); }
   function playEnding(kind) { S.state = 'film'; ambient(false); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { /* egal */ } $('hud').classList.add('hide'); $('touch').classList.add('hide');
@@ -307,11 +314,14 @@
     // Kamera
     const eye = P.crouch ? .78 : 1.25; camera.position.set(P.x, P.y + eye + (P.moving && !P.crouch ? Math.sin(P.walkT * Math.PI) * .03 : 0), P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
     flash.intensity = P.flash ? 1.15 : 0;
-    for (const l of (W.lamps || [])) { const on = S.power && (l.area !== 'keller' || Math.sin(S.t * 7 + l.flick) > -.95); l.l.intensity = on ? l.base * (l.area === 'keller' ? .9 + Math.random() * .1 : 1) : 0; l.tube.material.emissiveIntensity = on ? 1.2 : .02; }
+    for (const l of (W.lamps || [])) { const on = S.power && Math.sin(S.t * (l.area === 'keller' ? 7 : 2.3) + l.flick) > (l.area === 'keller' ? -.9 : -.97) && !(Math.random() < .004); l.l.intensity = on ? l.base * .72 * (l.area === 'keller' ? .75 + Math.random() * .2 : .95 + Math.random() * .05) : 0; l.tube.material.emissiveIntensity = on ? 1.2 : .02; }
     useEdge = false; S.toastT -= dt; if (S.toastT <= 0) $('toast').classList.remove('on'); S.subT = (S.subT || 0) - dt; if (S.subT <= 0) $('sub').classList.remove('on');
-    if (S.state !== 'menu') R.render(scene, camera); else { menuCam(dt); R.render(scene, camera); }
+    if (S.state === 'menu') menuCam(dt);
+    if (W.flags) for (const f of W.flags) { const p = f.m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = f.base[i * 3]; p.setZ(i, Math.sin(x * 2.2 + S.t * 1.3 + f.ph) * .05 * (x + 1.2)); } p.needsUpdate = true; }
+    if (W.dust) W.dust.rotation.y = Math.sin(S.t * .05) * .002;
+    POST.mat.uniforms.red.value = Math.max(0, (POST.mat.uniforms.red.value || 0) - dt * .8); POST.render(scene, camera, S.t);
   }
-  let mT = 0; function menuCam(dt) { mT += dt; if (!built) { buildWorld(); setupGraph(); spawnChars(); } camera.position.set(7 + Math.sin(mT * .1) * 3, 1.6, 40 + Math.sin(mT * .05) * 20); camera.lookAt(7, 1.2, 70); RU.anim('walk', dt, .5); RU.x = 7; RU.z = 64 + Math.sin(mT * .2) * 3; RU.yaw = Math.PI; place(RU); for (const l of W.lamps) { l.l.intensity = Math.random() < .02 ? 0 : l.base * .6; } }
+  let mT = 0; function menuCam(dt) { mT += dt; if (!built) { buildWorld(); setupGraph(); spawnChars(); } camera.position.set(11 + Math.sin(mT * .1) * 5, 1.4, 40 + Math.sin(mT * .05) * 20); camera.lookAt(11, 1.4, 70); RU.anim('walk', dt, .5); RU.x = 11; RU.z = 64 + Math.sin(mT * .2) * 3; RU.yaw = Math.PI; place(RU); for (const l of W.lamps) { l.l.intensity = Math.random() < .02 ? 0 : l.base * .6; } }
   renderLobby(); requestAnimationFrame(loop);
   if (DEBUG) window.FN = { REND: R, S, P, W, startGame, ending, caught, get RU() { return RU; }, get N2() { return N2; }, ITEMS, applyAct, nextDay };
 })();
