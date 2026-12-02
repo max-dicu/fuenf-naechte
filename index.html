@@ -58,7 +58,7 @@ h1{margin:0;font:400 clamp(38px,8vw,90px) 'Special Elite',serif;color:#c8201a;le
 #touch{position:fixed;inset:0;pointer-events:none;z-index:12}
 #joy{display:none;position:fixed;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25)}#joyK{position:absolute;left:32px;top:32px;width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.35)}
 .tb{position:fixed;pointer-events:auto;width:66px;height:66px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(20,10,8,.55);color:#fff;font:700 15px Oswald}.tb.on{background:rgba(160,30,20,.7)}
-#tUse{right:22px;bottom:28px;width:82px;height:82px;font-size:24px}#tCrouch{right:118px;bottom:24px}#tRun{right:22px;bottom:124px}#tFlash{right:118px;bottom:108px;width:56px;height:56px}#tPause{right:14px;top:12px;width:46px;height:46px}
+#tUse{right:22px;bottom:28px;width:82px;height:82px;font-size:24px}#tCrouch{right:118px;bottom:24px}#tRun{right:22px;bottom:124px}#tFlash{right:118px;bottom:108px;width:56px;height:56px}#tMap{right:184px;bottom:108px;width:56px;height:56px}#tPause{right:14px;top:12px;width:46px;height:46px}
 @media (max-height:500px){#obj{display:none}#day{font-size:18px}#inv{font-size:14px;top:36px}#prompt{top:52%;font-size:16px}#sub{font-size:16px;bottom:22%}.tb{width:56px;height:56px}#tUse{width:70px;height:70px}#tCrouch{right:100px}#tRun{bottom:104px}#tFlash{right:100px;bottom:92px;width:48px;height:48px}}
 </style>
 </head>
@@ -72,21 +72,21 @@ h1{margin:0;font:400 clamp(38px,8vw,90px) 'Special Elite',serif;color:#c8201a;le
   <div class="row"><button class="mb" id="bots">🤖 Bots: 0</button><button class="mb" id="bHost">👥 Raum erstellen</button><input id="code" placeholder="CODE" maxlength="6"><button class="mb" id="bJoin">Beitreten</button></div>
   <div id="netInfo"></div>
   <button class="mb big" id="bStart">▶ SPIELEN</button>
-  <div class="lbl" style="max-width:640px;text-align:center">WASD laufen · Maus umsehen · Shift rennen · C ducken · X kriechen · F Taschenlampe · E benutzen (bei Brettern/Carolina halten) · ESC Pause<br>Ruslan kann nicht in den Keller. Aber dort unten wohnt jemand anderes.</div>
+  <div class="lbl" style="max-width:640px;text-align:center">WASD laufen · Maus umsehen · Shift rennen · C ducken · X kriechen · M Karte · F Taschenlampe · E benutzen (bei Brettern/Carolina halten) · ESC Pause<br>Ruslan kann nicht in den Keller. Aber dort unten wohnt jemand anderes.</div>
 </div>
 <div id="hud" class="hide"><div id="day"></div><div id="inv"></div><div id="obj"></div><div id="stamB"><div id="stam"></div></div><div id="prompt" class="hide"></div><div id="toast"></div><div id="sub"></div><div id="dayBig"></div><div id="cross"></div></div>
 <div id="vig"></div><div id="dark"></div><div id="red"></div>
-<div id="touch" class="hide"><div id="joy"><div id="joyK"></div></div><button class="tb" id="tUse">E</button><button class="tb" id="tCrouch">DUCK</button><button class="tb" id="tRun">LAUF</button><button class="tb" id="tFlash">🔦</button><button class="tb" id="tPause">II</button></div>
+<div id="touch" class="hide"><div id="joy"><div id="joyK"></div></div><button class="tb" id="tUse">E</button><button class="tb" id="tCrouch">DUCK</button><button class="tb" id="tRun">LAUF</button><button class="tb" id="tMap">🗺️</button><button class="tb" id="tFlash">🔦</button><button class="tb" id="tPause">II</button></div>
 <div id="caught" class="ov hide"><h2>ERWISCHT</h2><div id="caughtTxt" style="font-size:20px;margin-bottom:16px"></div><button class="mb big" id="cGo">WEITER</button></div>
 <div id="pause" class="ov hide"><h2>PAUSE</h2><div class="row"><button class="mb big" id="pRes">WEITER</button><button class="mb" id="pMenu">MENÜ</button></div></div>
 <div id="end" class="ov hide"><h2 id="endT"></h2><div id="endD" style="font-size:20px;max-width:640px"></div><div id="endWins" style="margin:12px 0;color:#9a8a7a"></div><button class="mb big" id="eMenu">NOCHMAL</button></div>
 <div id="film" class="hide"><div class="bars"></div><div id="ftitle"></div><div id="fsub"></div><div id="fred"></div><div id="ffade"></div><div id="fskip">Leertaste / Antippen = überspringen</div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="js/world.js?v=4"></script>
-<script src="js/chars.js?v=4"></script>
-<script src="js/films.js?v=4"></script>
-<script src="js/game.js?v=4"></script>
+<script src="js/world.js?v=5"></script>
+<script src="js/apo.js?v=5"></script><script src="js/chars.js?v=5"></script>
+<script src="js/films.js?v=5"></script>
+<script src="js/game.js?v=5"></script>
 <script>document.getElementById('film').addEventListener('click',()=>window.FILM&&FILM.skip());document.getElementById('film').addEventListener('touchstart',(e)=>{e.preventDefault();window.FILM&&FILM.skip();},{passive:false});</script>
 <script src="bday.js?v=1"></script>
 </body>

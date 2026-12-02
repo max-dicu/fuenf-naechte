@@ -9,28 +9,15 @@
   const canvas = $('c');
   const R = new T.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
   R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.NoToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
-  const scene = new T.Scene(); scene.background = new T.Color(0x010101); scene.fog = new T.Fog(0x060705, 1.5, 24); scene.background = new T.Color(0x060705);
+  const scene = new T.Scene(); scene.background = new T.Color(0x010101); scene.fog = new T.Fog(0x050506, 2, 32); scene.background = new T.Color(0x050506);
   // ---------- Düsterer Bildfilter (wie Richards): kleinere Auflösung, Körnung, Vignette, kalte entsättigte Farben ----------
   // ---------- Bildfilter wie in Richards Spiel: niedrige Auflösung, wackelnde Ecken (PS1), Dithering, Farbstufen, Körnung, Zeilen, Vignette ----------
-  if (!T.ShaderChunk.project_vertex.includes('PSXSNAP')) T.ShaderChunk.project_vertex += String.fromCharCode(10) + '/*PSXSNAP*/ gl_Position.xy = floor(gl_Position.xy / gl_Position.w * vec2(230., 130.) + .5) / vec2(230., 130.) * gl_Position.w;';
-  const POST = window.POST = (() => { const LOWH = matchMedia('(pointer:coarse)').matches ? 220 : 270; const rt = new T.WebGLRenderTarget(320, LOWH, { minFilter: T.NearestFilter, magFilter: T.NearestFilter }); rt.texture.encoding = T.sRGBEncoding;
-    const mat = new T.ShaderMaterial({ uniforms: { t: { value: null }, time: { value: 0 }, res: { value: new T.Vector2(320, LOWH) }, red: { value: 0 }, ins: { value: 0 } }, depthTest: false, depthWrite: false,
+  const POST = window.POST = (() => { const rt = new T.WebGLRenderTarget(2, 2, { minFilter: T.LinearFilter, magFilter: T.LinearFilter }); rt.texture.encoding = T.sRGBEncoding;
+    const mat = new T.ShaderMaterial({ uniforms: { t: { value: null }, time: { value: 0 }, res: { value: new T.Vector2(1, 1) }, red: { value: 0 } }, depthTest: false, depthWrite: false,
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-      fragmentShader: `uniform sampler2D t; uniform float time, red, ins; uniform vec2 res; varying vec2 vUv;
-        float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(.5, a.y * .75))); } float b4(vec2 a){ return b2(.5 * a) * .25 + b2(a); }
-        float hs(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-        void main(){ vec2 uv = vUv; float w = ins * ins + red * .5;
-          uv.x += sin(uv.y * 30. + time * 2.) * .004 * w; uv.y += sin(uv.x * 20. + time * 1.7) * .003 * w;
-          float tear = step(.988 - .03 * w, hs(vec2(floor(uv.y * 50.), floor(time * 12.)))); uv.x += tear * .03 * (hs(vec2(time, 1.)) - .5);
-          float ca = .0015 + .006 * w + red * .01;
-          vec3 c = vec3(texture2D(t, uv + vec2(ca, 0.)).r, texture2D(t, uv).g, texture2D(t, uv - vec2(ca, 0.)).b);
-          vec2 px = floor(vUv * res); c += (b4(px) - .5) / 18.; c = floor(c * 18.) / 18.;
-          float l = dot(c, vec3(.299, .587, .114)); c = mix(c, vec3(l) * vec3(.92, 1., .8), .3 + .4 * w);
-          c += (hs(px + fract(time) * 91.) - .5) * (.05 + .1 * w); c *= .86 + .14 * mod(px.y, 2.);
-          vec2 q = vUv - .5; c *= clamp(1. - dot(q, q) * (1.4 + w * 2.2), 0., 1.);
-          c = mix(c, vec3(.45, 0., 0.), red * .55); gl_FragColor = vec4(c, 1.); }` });
+      fragmentShader: 'uniform sampler2D t; uniform float time, red; uniform vec2 res; varying vec2 vUv; float hs(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } void main(){ vec2 uv = vUv; float ca = .0007 + red * .006; vec3 c = vec3(texture2D(t, uv + vec2(ca, 0.)).r, texture2D(t, uv).g, texture2D(t, uv - vec2(ca, 0.)).b); float l = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l), c, .72); c *= vec3(.96, .98, 1.02); c = (c - .5) * 1.12 + .5; c = max(c, 0.); vec2 q = uv - .5; c *= smoothstep(.95, .25, length(q * vec2(1.15, 1.))); c += (hs(uv * res + fract(time) * 71.) - .5) * .035; c = mix(c, vec3(c.r * 1.4 + .08, c.g * .2, c.b * .2), red); gl_FragColor = vec4(c, 1.); }' });
     const ps = new T.Scene(); ps.add(new T.Mesh(new T.PlaneGeometry(2, 2), mat)); const pc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    return { mat, resize(w, h) { const lw = Math.max(160, Math.round(LOWH * w / h)); rt.setSize(lw, LOWH); mat.uniforms.res.value.set(lw, LOWH); }, render(sc, cam, time) { mat.uniforms.time.value = time || 0; R.setRenderTarget(rt); R.render(sc, cam); R.setRenderTarget(null); mat.uniforms.t.value = rt.texture; R.render(ps, pc); } }; })();
+    return { mat, resize(w, h) { const pr = Math.min(window.devicePixelRatio || 1, 1.5); rt.setSize(Math.max(2, Math.floor(w * pr)), Math.max(2, Math.floor(h * pr))); mat.uniforms.res.value.set(rt.width, rt.height); }, render(sc, cam, time) { mat.uniforms.time.value = time || 0; R.setRenderTarget(rt); R.render(sc, cam); R.setRenderTarget(null); mat.uniforms.t.value = rt.texture; R.render(ps, pc); } }; })();
   const camera = new T.PerspectiveCamera(72, 1, .05, 300);
   function resize() { const w = (window.visualViewport ? visualViewport.width : innerWidth) | 0, h = (window.visualViewport ? visualViewport.height : innerHeight) | 0; R.setPixelRatio(Math.min(devicePixelRatio || 1, isTouch ? 1.6 : 2)); R.setSize(w, h, false); canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; camera.aspect = w / h; camera.updateProjectionMatrix(); if (window.POST) POST.resize(w, h); if (window.FILM) FILM.resize(w, h); }
   addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250)); if (window.visualViewport) visualViewport.addEventListener('resize', resize); resize();
@@ -53,12 +40,28 @@
   const areaOf = (o) => W.areaAt(o.x, o.y, o.z);
   // ---------- Eingabe ----------
   const keys = {}; let useEdge = false, useHold = false, mouseLock = false;
-  addEventListener('keydown', (e) => { if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return; keys[e.code] = true; if (!e.repeat) { if (e.code === 'KeyE') { useEdge = true; } if (e.code === 'KeyF' && S.state === 'play') toggleFlash(); if (e.code === 'KeyC' || e.code === 'ControlLeft') { P.crawl = false; P.crouch = !P.crouch; } if (e.code === 'KeyX' || e.code === 'KeyV') { P.crawl = !P.crawl; P.crouch = P.crawl; } if ((e.code === 'Escape' || e.code === 'KeyP') && S.state === 'play') pause(); else if ((e.code === 'Escape' || e.code === 'KeyP') && S.state === 'pause') resume(); if (S.state === 'film' && (e.code === 'Space' || e.code === 'Escape')) FILM.skip(); } });
+  addEventListener('keydown', (e) => { if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return; keys[e.code] = true; if (!e.repeat) { if (e.code === 'KeyE') { useEdge = true; } if (e.code === 'KeyF' && S.state === 'play') toggleFlash(); if (e.code === 'KeyM' && S.state === 'play') HAND.toggle(); if (e.code === 'KeyC' || e.code === 'ControlLeft') { P.crawl = false; P.crouch = !P.crouch; } if (e.code === 'KeyX' || e.code === 'KeyV') { P.crawl = !P.crawl; P.crouch = P.crawl; } if ((e.code === 'Escape' || e.code === 'KeyP') && S.state === 'play') pause(); else if ((e.code === 'Escape' || e.code === 'KeyP') && S.state === 'pause') resume(); if (S.state === 'film' && (e.code === 'Space' || e.code === 'Escape')) FILM.skip(); } });
   addEventListener('keyup', (e) => { keys[e.code] = false; });
   canvas.addEventListener('click', () => { if (S.state === 'play' && !isTouch && !mouseLock) try { canvas.requestPointerLock(); } catch (e) { /* egal */ } });
   document.addEventListener('pointerlockchange', () => { mouseLock = document.pointerLockElement === canvas; if (!mouseLock && S.state === 'play' && !isTouch) pause(); });
   addEventListener('mousemove', (e) => { if (!mouseLock || S.state !== 'play') return; P.yaw -= e.movementX * .0022 * SV.set.sens; P.pitch = clamp(P.pitch - e.movementY * .0022 * SV.set.sens, -1.4, 1.4); });
   function toggleFlash() { P.flash = !P.flash; snd.click(); }
+  // ---------- In der Hand: Taschenlampe (rechts) und Karte (links, M zum Hochnehmen) ----------
+  const HAND = (() => { const fl = new T.Group(); const bodyM = new T.MeshStandardMaterial({ color: 0x1e1e22, metalness: .6, roughness: .4 }); const b1 = new T.Mesh(new T.CylinderGeometry(.022, .02, .2, 12), bodyM); b1.rotation.x = Math.PI / 2; fl.add(b1); const hd = new T.Mesh(new T.CylinderGeometry(.034, .024, .06, 14), bodyM); hd.rotation.x = Math.PI / 2; hd.position.z = -.12; fl.add(hd); const lens = new T.Mesh(new T.CircleGeometry(.03, 14), new T.MeshBasicMaterial({ color: 0xfff4d0 })); lens.position.z = -.151; lens.rotation.y = Math.PI; fl.add(lens); const hand = new T.Mesh(new T.BoxGeometry(.07, .06, .1), new T.MeshLambertMaterial({ color: 0xe0b48c })); hand.position.set(0, -.03, .02); fl.add(hand); fl.position.set(.2, -.2, -.36); camera.add(fl);
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 400; const tex = new T.CanvasTexture(cv); tex.encoding = T.sRGBEncoding; const map = new T.Group(); const paper = new T.Mesh(new T.PlaneGeometry(.2, .3125), new T.MeshBasicMaterial({ map: tex, color: 0xa49a88 })); map.add(paper); camera.add(map);
+    let up = false, k = 0, drawT = 0; const AR = { garage: [0, 0, W.GW, 110], keller: [-8, 26, 22, 104], tief: [-16, 36, -8, 50], dach: [0, 60, W.GW, 110] };
+    function draw() { const g2 = cv.getContext('2d'); g2.fillStyle = '#d8ccb0'; g2.fillRect(0, 0, 256, 400); g2.fillStyle = 'rgba(120,90,50,.15)'; for (let i = 0; i < 300; i++) g2.fillRect(Math.random() * 256, Math.random() * 400, 2, 2);
+      const area = areaOf(P), a = AR[area] || AR.garage, ly = area === 'keller' ? -4 : area === 'tief' ? -8 : area === 'dach' ? W.DY || 4.5 : 0; const w = a[2] - a[0], h = a[3] - a[1], sc = Math.min(236 / w, 9), vh = 360 / sc, z0 = h > vh ? clamp(P.z - vh / 2, a[1], a[3] - vh) : a[1], ox = 128 - w * sc / 2, oy = 30 + Math.max(0, (360 - h * sc) / 2); const X = (x) => ox + (x - a[0]) * sc, Y = (z) => oy + (z - z0) * sc; g2.save(); g2.beginPath(); g2.rect(0, 28, 256, 364); g2.clip();
+      g2.fillStyle = '#3a2a1a'; g2.font = 'bold 18px Georgia'; g2.textAlign = 'center'; g2.fillText({ garage: 'GARAGE', keller: 'KELLER', tief: 'TIEFER KELLER', dach: 'DACHBODEN' }[area], 128, 22);
+      g2.strokeStyle = '#3a2a1a'; g2.lineWidth = 2; g2.strokeRect(X(a[0]), Y(a[1]), w * sc, h * sc); g2.fillStyle = 'rgba(60,45,30,.6)'; g2.font = '10px Georgia'; for (let zz = Math.ceil(a[1] / 10) * 10; zz < a[3]; zz += 10) g2.fillText(zz + 'm', X(a[0]) - 14 < 4 ? X(a[2]) + 12 : X(a[0]) - 14, Y(zz) + 3);
+      for (const b of W.boxes) { if (b.y1 < ly + .3 || b.y0 > ly + 1.6 || b.x1 < a[0] - .5 || b.x0 > a[2] + .5 || b.z1 < a[1] - .5 || b.z0 > a[3] + .5) continue; g2.fillStyle = b.tag === 'pipes' ? 'rgba(90,80,70,.75)' : b.tag === 'veh' ? 'rgba(40,90,40,.6)' : 'rgba(60,45,30,.55)'; g2.fillRect(X(b.x0), Y(b.z0), Math.max(1, (b.x1 - b.x0) * sc), Math.max(1, (b.z1 - b.z0) * sc)); }
+      for (const z of (W.hz || [])) if (Math.abs(z.y - ly) < 1) { g2.strokeStyle = '#2a6a2a'; g2.lineWidth = 1; g2.setLineDash([3, 2]); g2.strokeRect(X(z.x0), Y(z.z0), (z.x1 - z.x0) * sc, (z.z1 - z.z0) * sc); g2.setLineDash([]); }
+      const dot = (o, col, arrow) => { const x = X(o.x), y = Y(o.z); g2.fillStyle = col; if (arrow) { const yw = o.yaw; g2.save(); g2.translate(x, y); g2.rotate(Math.atan2(-Math.sin(yw), -Math.cos(yw)) + Math.PI / 2); g2.beginPath(); g2.moveTo(9, 0); g2.lineTo(-6, -6); g2.lineTo(-3, 0); g2.lineTo(-6, 6); g2.closePath(); g2.fill(); g2.restore(); } else { g2.beginPath(); g2.arc(x, y, 5, 0, 7); g2.fill(); } };
+      if (S.net) for (const o of OTHERS.values()) if (!o.bot && areaOf(o) === area) dot(o, '#2a5ac0', false);
+      dot(P, '#c01818', true); g2.restore(); g2.fillStyle = '#d8ccb0'; g2.fillRect(0, 0, 256, 28); g2.fillStyle = '#3a2a1a'; g2.font = 'bold 18px Georgia'; g2.fillText({ garage: 'GARAGE', keller: 'KELLER', tief: 'TIEFER KELLER', dach: 'DACHBODEN' }[area], 128, 22); g2.font = '12px Georgia'; g2.fillText(S.net ? 'Rot = du · Blau = Freunde' : 'Rot = du', 128, 392); tex.needsUpdate = true; }
+    return { toggle() { up = !up; snd.click(); }, get up() { return up; }, update(dt) { const vis = S.state === 'play'; fl.visible = vis; map.visible = vis; if (!vis) return; k += ((up ? 1 : 0) - k) * Math.min(1, dt * 8); const bob = P.moving ? Math.sin(P.walkT * Math.PI) * .008 : 0;
+      fl.position.set(.2, -.2 + bob, -.36); fl.rotation.set(P.flash ? 0 : .5, 0, 0); map.position.set(lerp(-.22, -.07, k), lerp(-.27, -.02, k) + bob * .5, lerp(-.42, -.36, k)); map.rotation.set(lerp(-1.0, -.12, k), lerp(.35, .05, k), lerp(.25, 0, k));
+      drawT -= dt; if (drawT <= 0) { drawT = up ? .15 : .6; draw(); } } }; })();
   // Touch: Joystick links, Umsehen rechts, Knöpfe
   const TJ = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, TL = { id: null, x: 0, y: 0 };
   if (isTouch) {
@@ -68,7 +71,7 @@
     const end = (e) => { for (const t of e.changedTouches) { if (t.identifier === TJ.id) { TJ.id = null; TJ.dx = TJ.dy = 0; $('joy').style.display = 'none'; $('joyK').style.transform = ''; } if (t.identifier === TL.id) TL.id = null; } };
     canvas.addEventListener('touchend', end); canvas.addEventListener('touchcancel', end);
     const tb = (id, dn, up) => { const b = $(id); b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); au(); dn(b); }, { passive: false }); b.addEventListener('touchend', (e) => { e.preventDefault(); if (up) up(b); }, { passive: false }); };
-    tb('tUse', () => { useEdge = true; useHold = true; }, () => { useHold = false; }); tb('tCrouch', (b) => { if (!P.crouch) { P.crouch = true; P.crawl = false; } else if (!P.crawl) P.crawl = true; else { P.crouch = P.crawl = false; } b.classList.toggle('on', P.crouch); b.textContent = P.crawl ? 'KRIECH' : 'DUCK'; }); tb('tRun', (b) => { P.run = !P.run; b.classList.toggle('on', P.run); }); tb('tFlash', () => toggleFlash()); tb('tPause', () => pause());
+    tb('tUse', () => { useEdge = true; useHold = true; }, () => { useHold = false; }); tb('tCrouch', (b) => { if (!P.crouch) { P.crouch = true; P.crawl = false; } else if (!P.crawl) P.crawl = true; else { P.crouch = P.crawl = false; } b.classList.toggle('on', P.crouch); b.textContent = P.crawl ? 'KRIECH' : 'DUCK'; }); tb('tRun', (b) => { P.run = !P.run; b.classList.toggle('on', P.run); }); tb('tFlash', () => toggleFlash()); if ($('tMap')) tb('tMap', () => HAND.toggle()); tb('tPause', () => pause());
   }
   // ---------- Ton ----------
   let AC = null, MV = null, amb = null;
@@ -178,7 +181,8 @@
   }
   // ---------- Ruslan ----------
   function playersList() { const L = [{ x: P.x, y: P.y, z: P.z, crouch: P.crouch, crawl: P.crawl, flash: P.flash, me: true }]; for (const o of OTHERS.values()) if (!o.bot) L.push(o); return L; }
-  function canSee(e, eyeH, t, range) { const a = areaOf(t); const ea = W.areaAt(e.x, e.y, e.z); if (a !== ea) return false; const dx = t.x - e.x, dz = t.z - e.z, d = Math.hypot(dx, dz); const dark = !S.power || a === 'dach' && false; let R2 = range * (dark ? (t.flash ? 1.1 : .45) : 1); if (t.crouch) R2 *= .7; if (t.crawl) R2 *= .65; if (d > R2) return false; const f = (Math.sin(e.yaw) * dx + Math.cos(e.yaw) * dz) / (d || 1); if (f < .35 && d > 2) return false; return los(e.x, e.y + eyeH, e.z, t.x, t.y + (t.crawl ? .3 : t.crouch ? .7 : 1.2), t.z); }
+  function hiddenAt(t) { if (!W.hz) return false; for (const z of W.hz) if (Math.abs((t.y || 0) - z.y) < 1 && t.x > z.x0 && t.x < z.x1 && t.z > z.z0 && t.z < z.z1 && (z.slit || t.crawl)) return true; return false; }
+  function canSee(e, eyeH, t, range) { if (hiddenAt(t) && Math.hypot(t.x - e.x, t.z - e.z) > 1.3) return false; const a = areaOf(t); const ea = W.areaAt(e.x, e.y, e.z); if (a !== ea) return false; const dx = t.x - e.x, dz = t.z - e.z, d = Math.hypot(dx, dz); const dark = !S.power || a === 'dach' && false; let R2 = range * (dark ? (t.flash ? 1.1 : .45) : 1); if (t.crouch) R2 *= .7; if (t.crawl) R2 *= .65; if (d > R2) return false; const f = (Math.sin(e.yaw) * dx + Math.cos(e.yaw) * dz) / (d || 1); if (f < .35 && d > 2) return false; return los(e.x, e.y + eyeH, e.z, t.x, t.y + (t.crawl ? .3 : t.crouch ? .7 : 1.2), t.z); }
   function moveAlong(e, nodes, goal, spd, dt, r) {
     e.repath = (e.repath || 0) - dt;
     if (!e.path.length || e.repath <= 0) { e.repath = .9; const a = nearestNode(nodes, e.x, e.y, e.z), b = nearestNode(nodes, goal.x, goal.y, goal.z); e.path = path(nodes, a, b); }
@@ -196,7 +200,7 @@
     for (const t of PL) { const a = areaOf(t); if (a === 'keller' || a === 'tief') continue; if (canSee(e, e.y > 3.5 ? 1.2 : 2.85, t, 15 + day)) { const d = Math.hypot(t.x - e.x, t.z - e.z); if (d < sd) { sd = d; seen = t; } } }
     let spd = 0, goal = null;
     if (seen) { if (e.state !== 'chase') { e.state = 'chase'; snd.sting(); if (Math.random() < .6) say(pick(['DA SEID IHR!', 'ICH SEHE DICH!', 'Lauf ruhig. Lauf.']), { who: 'Ruslan', pos: e, deep: true }); } e.last = { x: seen.x, y: seen.y, z: seen.z }; e.lost = 0; }
-    if (e.state === 'chase') { goal = e.last; spd = (2.85 + day * .17) * D.spd; if (!seen) { e.lost += dt; if (e.lost > 3) { e.state = 'search'; e.goal = e.last; e.searchT = 8; } }
+    if (e.state === 'chase') { goal = e.last; spd = (2.85 + day * .17) * D.spd; if (!seen) { e.lost += dt; if (e.lost > (PL.some(hiddenAt) ? 1.2 : 2.2)) { e.state = 'search'; e.goal = e.last; e.searchT = 7; if (Math.random() < .5) say(pick(['Wo bist du …?', 'Ich rieche dich.', 'Komm raus, komm raus …']), { who: 'Ruslan', pos: e, deep: true }); } }
       // Ab Tag 4: Speckball in Zeitlupe werfen
       e.throwCd -= dt; if (day >= 4 && seen && sd > 5 && sd < 14 && e.throwCd <= 0) { e.throwCd = rnd(9, 14); const p = { x: e.x, y: e.y + 2.6, z: e.z, vx: 0, vy: 0, vz: 0, t: 0 }; const dx = seen.x - e.x, dz = seen.z - e.z, dd = Math.hypot(dx, dz); p.vx = dx / dd * 6.5; p.vz = dz / dd * 6.5; p.vy = 2; const m = new T.Mesh(new T.SphereGeometry(.22, 12, 10), new T.MeshStandardMaterial({ color: 0xe8c8b8, roughness: .5 })); scene.add(m); p.m = m; PROJ.push(p); S.slow = 1.4; say('FANG!', { who: 'Ruslan', pos: e, deep: true }); } }
     else if (e.state === 'investigate') { goal = e.goal; spd = 1.9 * D.spd; if (Math.hypot(e.goal.x - e.x, e.goal.z - e.z) < 1.2 && Math.abs(e.goal.y - e.y) < 1.5) { e.state = 'search'; e.searchT = 5; } }
@@ -209,7 +213,7 @@
     e.stepT -= dt * (spd || .1); if (e.stepT <= 0) { e.stepT = .9; snd.heavy(e); }
     e.voiceT -= dt; if (e.voiceT <= 0) { e.voiceT = rnd(14, 26); const d = Math.hypot(P.x - e.x, P.z - e.z); if (d < 40) { if (Math.random() < .55) say(pick(RUSLINES), { who: 'Ruslan', pos: e, deep: true }); else snd.growl(e); } }
     // Fangen
-    for (const t of PL) if (Math.abs(t.y - e.y) < 1.6 && Math.hypot(t.x - e.x, t.z - e.z) < 1.05) { caught('Ruslan hat dich gefangen'); return; }
+    for (const t of PL) if (!hiddenAt(t) && Math.abs(t.y - e.y) < 1.6 && Math.hypot(t.x - e.x, t.z - e.z) < 1.05) { caught('Ruslan hat dich gefangen'); return; }
     // Strom
     S.powerT -= dt; if (S.powerT <= 0) { if (S.power) { S.power = false; S.powerT = rnd(20, 34); snd.power(); toast('⚡ Ruslan hat den Strom abgeschaltet! Taschenlampe an (F)', 3); say('Licht aus, Kinder.', { who: 'Ruslan', pos: e, deep: true }); } else { S.power = true; S.powerT = rnd(55, 120) / (1 + (day - 1) * .15); } }
   }
@@ -330,12 +334,12 @@
     if (S.state === 'caughtFx') { S.cT = (S.cT || 0) + dt; }
     // Kamera
     const eye = P.crawl ? .36 : P.crouch ? .78 : 1.25; camera.position.set(P.x, P.y + eye + (P.moving && !P.crouch ? Math.sin(P.walkT * Math.PI) * .03 : 0), P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
-    flash.intensity = P.flash ? 1.15 : 0;
+    flash.intensity = P.flash ? 1.25 : 0; HAND.update(dt);
     for (const l of (W.lamps || [])) { const on = S.power && Math.sin(S.t * (l.area === 'keller' ? 7 : 2.3) + l.flick) > (l.area === 'keller' ? -.9 : -.97) && !(Math.random() < .004); l.l.intensity = on ? l.base * .72 * (l.area === 'keller' ? .75 + Math.random() * .2 : .95 + Math.random() * .05) : 0; l.tube.material.emissiveIntensity = on ? 1.2 : .02; }
     useEdge = false; S.toastT -= dt; if (S.toastT <= 0) $('toast').classList.remove('on'); S.subT = (S.subT || 0) - dt; if (S.subT <= 0) $('sub').classList.remove('on');
     if (S.state === 'menu') menuCam(dt);
     if (W.flags) for (const f of W.flags) { const p = f.m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = f.base[i * 3]; p.setZ(i, Math.sin(x * 2.2 + S.t * 1.3 + f.ph) * .05 * (x + 1.2)); } p.needsUpdate = true; }
-    if (W.dust) W.dust.rotation.y = Math.sin(S.t * .05) * .002;
+    if (W.dust) W.dust.visible = false;
     POST.mat.uniforms.red.value = Math.max(0, (POST.mat.uniforms.red.value || 0) - dt * .8); POST.render(scene, camera, S.t);
   }
   let mT = 0; function menuCam(dt) { mT += dt; if (!built) { buildWorld(); setupGraph(); spawnChars(); } camera.position.set(11 + Math.sin(mT * .1) * 5, 1.4, 40 + Math.sin(mT * .05) * 20); camera.lookAt(11, 1.4, 70); RU.anim('walk', dt, .5); RU.x = 11; RU.z = 64 + Math.sin(mT * .2) * 3; RU.yaw = Math.PI; place(RU); for (const l of W.lamps) { l.l.intensity = Math.random() < .02 ? 0 : l.base * .6; } }
