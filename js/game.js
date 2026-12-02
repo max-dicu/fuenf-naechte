@@ -288,8 +288,8 @@
   // Vorschau: alle Filme hintereinander (nur kurz verfügbar, bis 04.12.2026)
   if (DEBUG || Date.now() < new Date('2026-12-04T00:00:00').getTime()) { const fb = document.createElement('button'); fb.id = 'bFilms'; fb.className = $('bStart').className; fb.textContent = '🎬 Alle Filme ansehen (Vorschau)'; fb.style.cssText = 'margin-top:8px;background:#3a0a0a;border-color:#a33'; $('bStart').insertAdjacentElement('afterend', fb);
     fb.onclick = () => { au(); const L = ['intro', 'caroScene', 'nina', 'bernhard', 'caro', 'over']; let i = 0; S.state = 'film'; $('menu').classList.add('hide'); const next = () => { if (i >= L.length) { S.state = 'menu'; $('menu').classList.remove('hide'); return; } FILM.play(L[i++], R, next); }; next(); }; }
-  function startIntro() { buildWorld(); S.state = 'film'; $('menu').classList.add('hide'); FILM.play('intro', R, () => startGame()); }
-  function startGame() {
+  function startIntro() { buildWorld(); S.state = 'film'; $('menu').classList.add('hide'); FILM.play('intro', R, () => startGame(true)); }
+  function startGame(fromIntro) {
     buildWorld(); if (!RU) { setupGraph(); spawnChars(); } W.makeCreaks(S.diff); placeItems();
     Object.assign(S, { state: 'play', day: 1, dayT: DIFF[S.diff].day, power: true, powerT: rnd(60, 100), inv: { keys: 0, hammer: false }, taken: {}, locks: { main: DIFF[S.diff].keys, keller: DIFF[S.diff].keys }, secret: false, caro: false, caroSeen: false, slow: 0 });
     W.doors.secret.boards.visible = true; if (!W.boxes.includes(W.doors.secret.b)) W.boxes.push(W.doors.secret.b);
@@ -299,7 +299,7 @@
     const used = new Set([P.who, ...(S.net ? [...S.net.players.values()].map((p) => p.who) : [])]);
     for (let i = 0; i < S.bots && !S.net; i++) { const w = WHO.map((q) => q[0]).find((q) => !used.has(q)); if (!w) break; used.add(w); const o = { id: 'bot' + i, bot: true, who: w, model: CH.kid(w), x: P.x + 1 + i, y: 0, z: P.z, yaw: 0 }; scene.add(o.model.g); OTHERS.set(o.id, o); }
     ambient(true); toast('🔑 Finde ' + DIFF[S.diff].keys + ' Schlüssel und entkomme – schnell, bevor die 5 Nächte vorbei sind!', 5);
-    setTimeout(() => say('Willkommen in meiner Garage.', { who: 'Ruslan', deep: true }), 1800);
+    if (fromIntro) { S.glide = { t: 0 }; const tt = document.createElement('div'); tt.textContent = '5 NÄCHTE MIT RUSLAN'; tt.style.cssText = 'position:fixed;left:0;right:0;top:38%;text-align:center;z-index:30;pointer-events:none;color:#c01818;font:900 clamp(32px,7vw,84px) Impact,Arial Black,sans-serif;letter-spacing:4px;text-shadow:0 0 18px #000,0 0 4px #000;transition:opacity 1.2s'; document.body.appendChild(tt); setTimeout(() => { tt.style.opacity = 0; }, 3400); setTimeout(() => tt.remove(), 4800); } else setTimeout(() => say('Willkommen in meiner Garage.', { who: 'Ruslan', deep: true }), 1800);
     $('dayBig').textContent = 'TAG 1 / 5'; $('dayBig').classList.remove('on'); void $('dayBig').offsetWidth; $('dayBig').classList.add('on');
     if (!isTouch) try { canvas.requestPointerLock(); } catch (e) { /* egal */ }
   }
@@ -333,7 +333,7 @@
     }
     if (S.state === 'caughtFx') { S.cT = (S.cT || 0) + dt; }
     // Kamera
-    const eye = P.crawl ? .36 : P.crouch ? .78 : 1.25; camera.position.set(P.x, P.y + eye + (P.moving && !P.crouch ? Math.sin(P.walkT * Math.PI) * .03 : 0), P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
+    const eye = P.crawl ? .36 : P.crouch ? .78 : 1.25; camera.position.set(P.x, P.y + eye + (P.moving && !P.crouch ? Math.sin(P.walkT * Math.PI) * .03 : 0), P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ'); if (S.glide && S.state === 'play') { S.glide.t += dt; const k = Math.min(1, S.glide.t / 3.4), u = k * k * (3 - 2 * k); if (!S.glide.p0) { S.glide.p0 = new T.Vector3(W.GW - 1.1, 1.55, 51.6); const o = new T.Object3D(); o.position.copy(S.glide.p0); o.lookAt(W.GW - 6, 1.3, 51.6); S.glide.q0 = o.quaternion.clone(); } const qE = camera.quaternion.clone(); camera.position.lerpVectors(S.glide.p0, camera.position.clone(), u); camera.quaternion.copy(S.glide.q0).slerp(qE, u); if (k >= 1) S.glide = null; }
     flash.intensity = P.flash ? 1.25 : 0; HAND.update(dt); if (window.fnSkinTick) fnSkinTick(dt, S.t);
     for (const l of (W.lamps || [])) { const on = S.power && Math.sin(S.t * (l.area === 'keller' ? 7 : 2.3) + l.flick) > (l.area === 'keller' ? -.9 : -.97) && !(Math.random() < .004); l.l.intensity = on ? l.base * .72 * (l.area === 'keller' ? .75 + Math.random() * .2 : .95 + Math.random() * .05) : 0; l.tube.material.emissiveIntensity = on ? 1.2 : .02; }
     useEdge = false; S.toastT -= dt; if (S.toastT <= 0) $('toast').classList.remove('on'); S.subT = (S.subT || 0) - dt; if (S.subT <= 0) $('sub').classList.remove('on');
