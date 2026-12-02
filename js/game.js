@@ -239,11 +239,11 @@
   // ---------- Gefangen / Tage ----------
   function caught(why) { if (S.state !== 'play') return; if (S.net && !S.host) return; S.state = 'caughtFx'; S.cT = 0; snd.scream(); $('red').classList.add('on'); if (S.net) netSend('x', { a: 'caught', why }); doCaught(why); }
   function doCaught(why) { POST.mat.uniforms.red.value = 1; S.state = 'caughtFx'; S.cT = 0; $('caughtTxt').textContent = why; $('caught').classList.remove('hide'); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { /* egal */ } }
-  function nextDay(why) { if (S.day >= 5) { ending('over'); return; } S.day++; S.dayT = DIFF[S.diff].day; respawnPlayer(); Object.assign(RU, { x: 11, y: 0, z: 70, state: 'patrol', path: [], tgt: null, climb: null }); Object.assign(N2, { x: 19, y: -4, z: 98, state: 'wander', path: [] }); for (const p of PROJ) scene.remove(p.m); PROJ.length = 0; S.power = true; S.powerT = rnd(50, 100); $('dayBig').textContent = 'TAG ' + S.day + ' / 5'; $('dayBig').classList.remove('on'); void $('dayBig').offsetWidth; $('dayBig').classList.add('on'); toast(why || ('Tag ' + S.day + ': Ruslan ist noch wütender.'), 3.5); if (S.day >= 4) setTimeout(() => toast('⚠ Ab heute wirft Ruslan mit Speckbällen – ausweichen!', 4), 3800); if (S.net && S.host) netSend('x', { a: 'day', day: S.day }); }
+  function nextDay(why) { if (window.fnAdventCoins) fnAdventCoins(25); if (S.day >= 5) { ending('over'); return; } S.day++; S.dayT = DIFF[S.diff].day; respawnPlayer(); Object.assign(RU, { x: 11, y: 0, z: 70, state: 'patrol', path: [], tgt: null, climb: null }); Object.assign(N2, { x: 19, y: -4, z: 98, state: 'wander', path: [] }); for (const p of PROJ) scene.remove(p.m); PROJ.length = 0; S.power = true; S.powerT = rnd(50, 100); $('dayBig').textContent = 'TAG ' + S.day + ' / 5'; $('dayBig').classList.remove('on'); void $('dayBig').offsetWidth; $('dayBig').classList.add('on'); toast(why || ('Tag ' + S.day + ': Ruslan ist noch wütender.'), 3.5); if (S.day >= 4) setTimeout(() => toast('⚠ Ab heute wirft Ruslan mit Speckbällen – ausweichen!', 4), 3800); if (S.net && S.host) netSend('x', { a: 'day', day: S.day }); }
   // ---------- Enden ----------
   function ending(kind) { if (S.state === 'film' || S.state === 'end') return; if (S.net && S.host) netSend('x', { a: 'end', kind }); playEnding(kind); }
   function playEnding(kind) { S.state = 'film'; ambient(false); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { /* egal */ } $('hud').classList.add('hide'); $('touch').classList.add('hide');
-    let k = kind; if (k === 'main') { const r = Math.random(); k = r < .55 ? 'nina' : r < .8 ? 'ninaDead' : 'dumb'; }
+    let k = kind; if (k === 'main' || k === 'ninaDead' || k === 'dumb') k = 'nina';
     FILM.play(k, R, () => { S.state = 'end'; const T2 = { nina: ['🦸‍♀️ NINA-HELDINNEN-ENDE', 'Ihr seid entkommen. Nina hat alles geflutet – und ist als Heldin gestorben.'], ninaDead: ['🕯 NINA STIRBT ENDGÜLTIG', 'Ihr seid frei. Nina kommt diesmal nicht wieder. Wirklich nicht. Wahrscheinlich.'], dumb: ['🍔 ALLES UMSONST', 'Ihr seid entkommen … aber Bernhard hat die ganze Erde mit seinen Speckrollen in seinen Bauch gezogen. Die Walrosse haben es versucht.'], bernhard: ['🕳 DAS VERSCHLUCKER-ENDE', 'Durch den Keller entkommen – direkt in Bernhards Bauch.'], caro: ['⛓ DAS CAROLINA-ENDE (schlecht)', 'Du hast Carolina befreit. Das war ein Fehler.'], over: ['💀 RUSLAN BEHÄLT EUCH', 'Fünf Nächte sind vorbei. Ruslan hat die Garage nie wieder aufgeschlossen.'] }[k];
       $('endT').textContent = T2[0]; $('endD').textContent = T2[1]; $('end').classList.remove('hide'); if (k !== 'over') { SV.wins = SV.wins || []; if (!SV.wins.includes(k)) SV.wins.push(k); save(); } $('endWins').textContent = 'Gefundene Enden: ' + (SV.wins || []).length + ' / 5'; }); }
   // ---------- Mehrspieler (bis 3, über Code) ----------
@@ -287,7 +287,7 @@
   $('bStart').onclick = () => { au(); if (S.net && S.host) netSend('start', { diff: S.diff }); startIntro(); };
   // Vorschau: alle Filme hintereinander (nur kurz verfügbar, bis 04.12.2026)
   if (DEBUG || Date.now() < new Date('2026-12-04T00:00:00').getTime()) { const fb = document.createElement('button'); fb.id = 'bFilms'; fb.className = $('bStart').className; fb.textContent = '🎬 Alle Filme ansehen (Vorschau)'; fb.style.cssText = 'margin-top:8px;background:#3a0a0a;border-color:#a33'; $('bStart').insertAdjacentElement('afterend', fb);
-    fb.onclick = () => { au(); const L = ['intro', 'caroScene', 'nina', 'ninaDead', 'dumb', 'bernhard', 'caro', 'over']; let i = 0; S.state = 'film'; $('menu').classList.add('hide'); const next = () => { if (i >= L.length) { S.state = 'menu'; $('menu').classList.remove('hide'); return; } FILM.play(L[i++], R, next); }; next(); }; }
+    fb.onclick = () => { au(); const L = ['intro', 'caroScene', 'nina', 'bernhard', 'caro', 'over']; let i = 0; S.state = 'film'; $('menu').classList.add('hide'); const next = () => { if (i >= L.length) { S.state = 'menu'; $('menu').classList.remove('hide'); return; } FILM.play(L[i++], R, next); }; next(); }; }
   function startIntro() { buildWorld(); S.state = 'film'; $('menu').classList.add('hide'); FILM.play('intro', R, () => startGame()); }
   function startGame() {
     buildWorld(); if (!RU) { setupGraph(); spawnChars(); } W.makeCreaks(S.diff); placeItems();
@@ -334,7 +334,7 @@
     if (S.state === 'caughtFx') { S.cT = (S.cT || 0) + dt; }
     // Kamera
     const eye = P.crawl ? .36 : P.crouch ? .78 : 1.25; camera.position.set(P.x, P.y + eye + (P.moving && !P.crouch ? Math.sin(P.walkT * Math.PI) * .03 : 0), P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
-    flash.intensity = P.flash ? 1.25 : 0; HAND.update(dt);
+    flash.intensity = P.flash ? 1.25 : 0; HAND.update(dt); if (window.fnSkinTick) fnSkinTick(dt, S.t);
     for (const l of (W.lamps || [])) { const on = S.power && Math.sin(S.t * (l.area === 'keller' ? 7 : 2.3) + l.flick) > (l.area === 'keller' ? -.9 : -.97) && !(Math.random() < .004); l.l.intensity = on ? l.base * .72 * (l.area === 'keller' ? .75 + Math.random() * .2 : .95 + Math.random() * .05) : 0; l.tube.material.emissiveIntensity = on ? 1.2 : .02; }
     useEdge = false; S.toastT -= dt; if (S.toastT <= 0) $('toast').classList.remove('on'); S.subT = (S.subT || 0) - dt; if (S.subT <= 0) $('sub').classList.remove('on');
     if (S.state === 'menu') menuCam(dt);
@@ -344,5 +344,6 @@
   }
   let mT = 0; function menuCam(dt) { mT += dt; if (!built) { buildWorld(); setupGraph(); spawnChars(); } camera.position.set(11 + Math.sin(mT * .1) * 5, 1.4, 40 + Math.sin(mT * .05) * 20); camera.lookAt(11, 1.4, 70); RU.anim('walk', dt, .5); RU.x = 11; RU.z = 64 + Math.sin(mT * .2) * 3; RU.yaw = Math.PI; place(RU); for (const l of W.lamps) { l.l.intensity = Math.random() < .02 ? 0 : l.base * .6; } }
   renderLobby(); requestAnimationFrame(loop);
+  window.FNX = { T, scene, flash, canvas, S, W, get RU() { return RU; }, built: () => built };
   if (DEBUG) window.FN = { REND: R, S, P, W, startGame, ending, caught, get RU() { return RU; }, get N2() { return N2; }, ITEMS, applyAct, nextDay };
 })();
