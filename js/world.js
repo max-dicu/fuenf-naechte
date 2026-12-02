@@ -159,6 +159,10 @@
     // Koffer, Kisten, Spinnweben
     for (let i = 0; i < 26; i++) { const x = R(2.5, GW - 3), zz = R(62, 107); if (Math.abs(x - 12.5) < 2 && Math.abs(zz - 93) < 3) continue; const w = R(.5, .9), h = R(.25, .5); const k = B(x, DY, zz, x + w, DY + h, zz + R(.35, .6), M('', [0x5a2a1a, 0x2a3a5a, 0x6a5a3a, 0x3a3a3a][i % 4], 1, 1, { roughness: .6 })); void k; }
     for (let i = 0; i < 22; i++) { const wb = new T.Mesh(new T.PlaneGeometry(R(.8, 1.8), R(.8, 1.8)), new T.MeshBasicMaterial({ map: TX.web, transparent: true, depthWrite: false, side: T.DoubleSide })); const inGar = rr() < .3; wb.position.set(R(1, GW - 1), inGar ? R(3, 4.1) : DY + R(1.5, 3.6), inGar ? R(2, 108) : R(61, 109)); wb.rotation.set(R(-.6, .6), R(0, 3.14), 0); scene.add(wb); }
+    // ===== Verstecke im Keller und auf dem Dachboden (Rohrstapel – auf dem Dachboden nur kriechend erreichbar) =====
+    const stackY = (x, y, zz, n, h) => { for (let i = 0; i < n; i++) for (let k = 0; k < h; k++) { const o = cyl(x + i * .85, y + k * 1.0, zz, .42, 1.0, pipeM, 18); o.rotation.y = rr(); } B(x - .42, y, zz - .42, x + (n - 1) * .85 + .42, y + h, zz + .42, null, 0, { tag: 'pipes' }); W.hides.push({ x: x + (n - 1) * .425, y, z: zz, w: (n - 1) * .85 + 1.2 }); };
+    stackY(-7.4, -4, 54, 2, 3); stackY(-7.4, -4, 74, 2, 3); stackY(-7.4, -4, 88, 2, 2); stackY(18.2, -4, 42, 3, 3); stackY(18.2, -4, 66, 3, 3); stackY(18.2, -4, 80, 3, 2);
+    stackY(3.8, DY, 70, 2, 1); stackY(3.8, DY, 86, 2, 1); stackY(3.8, DY, 102, 2, 1); stackY(17.4, DY, 66, 2, 1); stackY(17.4, DY, 80, 2, 1); stackY(17.4, DY, 98, 2, 1);
     // ===== Gegenstände (Schlüssel, Hammer) – Plätze zufällig je Spiel =====
     W.SPOTS = [[1.2, 0, 6], [12, 0, 12], [6, 0, 20], [GW - .7, .95, 63], [19, 0, 44], [20, 0, 100], [15, 0, 24], [18, DY, 80], [16, DY, 96], [.7, 1.15, 74.5], [.7, 1.75, 82], [11, 0, 96], [7, 0, 106], [3, 0, 47], [9.5, 0, 58],
       [-6, -4, 30], [20, -4, 34], [10, -4, 52], [-5, -4, 70], [18, -4, 74], [6, -4, 88], [20.8, -3.5, 101], [-7, -4, 98], [12, -4, 100],
