@@ -26,8 +26,10 @@
   // ---------- Speicher / Einstellungen ----------
   const SKEY = 'fuenfnaechte-v1'; let SV = { best: {}, wins: [], set: { sens: 1, vol: .8 }, name: '' }; try { Object.assign(SV, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* neu */ }
   const save = () => { try { localStorage.setItem(SKEY, JSON.stringify(SV)); } catch (e) { /* voll */ } };
-  const DIFF = [{ n: 'LEICHT', keys: 2, day: 600, spd: .82, hear: .8 }, { n: 'NORMAL', keys: 3, day: 480, spd: 1, hear: 1 }, { n: 'SCHWER', keys: 4, day: 390, spd: 1.12, hear: 1.2 }, { n: 'ALBTRAUM', keys: 5, day: 300, spd: 1.22, hear: 1.4 }];
-  const S = { state: 'menu', diff: 1, day: 1, dayT: 0, power: true, powerT: 60, inv: { keys: 0, hammer: false }, taken: {}, locks: { main: 0, keller: 0 }, secret: false, caro: false, caroSeen: false, t: 0, toastT: 0, hb: 0, slow: 0, net: null, host: true, bots: 0 };
+  // chase = Verfolgungstempo (m/s, du rennst 4,3), pat = Suchtempo, hunt = wie oft er gezielt in deiner Nähe sucht
+  const DIFF = [{ n: 'LEICHT', d: 'Ruslan ist langsam', day: 600, spd: .85, chase: 2.7, pat: 1.35, hunt: .25, hear: .8 }, { n: 'NORMAL', d: 'wie Granny', day: 480, spd: 1, chase: 3.0, pat: 1.55, hunt: .35, hear: 1 }, { n: 'SCHWER', d: 'Ruslan ist schneller', day: 420, spd: 1.1, chase: 3.3, pat: 1.75, hunt: .45, hear: 1.15 }, { n: 'ALBTRAUM', d: 'hört fast alles', day: 360, spd: 1.2, chase: 3.55, pat: 1.95, hunt: .55, hear: 1.3 }, { n: 'EXTREM', d: 'Ruslan rennt fast so schnell wie du', day: 330, spd: 1.3, chase: 3.85, pat: 2.15, hunt: .7, hear: 1.45 }];
+  const chaseSpd = (D, day) => Math.min(4.05, D.chase + (day - 1) * .06); // nie schneller als du beim Rennen
+  const S = { state: 'menu', diff: 1, day: 1, dayT: 0, power: true, powerT: 60, inv: {}, taken: {}, opened: {}, locks: { main: [], keller: [] }, secret: false, caro: false, caroSeen: false, t: 0, toastT: 0, hb: 0, slow: 0, net: null, host: true, bots: 0 };
   // ---------- Welt ----------
   let built = false;
   function buildWorld() { if (built) return; built = true; W.build(scene, S.diff); }
@@ -97,7 +99,7 @@
   function say(t, o) { o = o || {}; sub((o.who ? o.who + ': ' : '') + t, 3.5); try { if (!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; if (VOICE) u.voice = VOICE; u.pitch = o.pitch === undefined ? .1 : o.pitch; u.rate = o.rate || .82; u.volume = .9; speechSynthesis.speak(u); } catch (e) { /* egal */ } if (o.deep) tone(52, 1.6, { type: 'sawtooth', vol: .16, a: .1, pos: o.pos }); }
   const RUSLINES = ['Ich höre euch, Kinder.', 'Kommt raus, kommt raus.', 'Ruslan sieht alles.', 'Wer hat hier Äpfel geworfen?', 'Das Tor bleibt zu. Für immer.', 'Ihr gehört jetzt mir.', 'Ich rieche Angst.', 'Noch ein Tag. Und noch einer.'];
   // ---------- UI-Helfer ----------
-  function toast(t, d) { const e = $('toast'); e.textContent = t; e.classList.add('on'); S.toastT = d || 2.5; }
+  function toast(t, d) { const e = $('toast'); e.innerHTML = t; e.classList.add('on'); S.toastT = d || 2.5; }
   function sub(t, d) { const e = $('sub'); e.textContent = t; e.classList.add('on'); S.subT = d || 3; }
   // ---------- Figuren ----------
   let RU = null, N2 = null, CARO = null, PUS = [], ME = null; const OTHERS = new Map();
@@ -107,16 +109,74 @@
     CARO = Object.assign(CH.carolina(), {}); CARO.g.position.set(W.table.x, W.table.y + .05, W.table.z); CARO.g.rotation.set(-Math.PI / 2, 0, Math.PI / 2); scene.add(CARO.g);
     for (const [x, y, z] of [[5, 0, 50], [10, -4, 60]]) { const p = Object.assign(CH.pusha(), { x, y, z, yaw: 0, tx: x, tz: z, t: 0 }); p.g.position.set(x, y, z); scene.add(p.g); PUS.push(p); }
   }
-  // ---------- Gegenstände ----------
-  const ITEMS = [];
+  // ---------- Gegenstände (Granny-Logik) ----------
+  // Alles ist in Schubladen, Kisten, Werkzeugkästen und Schränken versteckt (jedes Spiel anders).
+  // Ausgangstür: rotes + blaues Schloss + Kette (Bolzenschneider). Kellertür: gelbes Schloss + zugeschraubte Riegelplatte (Schraubenzieher).
+  // Grüner Schlüssel → Werkzeugschrank (Bolzenschneider) · Lila Schlüssel → Truhe auf dem Dachboden (Hammer) · Zettel mit Code → Safe im Keller (blauer Schlüssel)
+  // Hammer → vernagelte Tür → tiefer Keller (Schraubenzieher).
+  const GI = { red: { n: 'Roter Schlüssel', ico: '🔴🔑', col: 0xe02424, tip: 'Passt ins rote Schloss an der Ausgangstür.' }, blue: { n: 'Blauer Schlüssel', ico: '🔵🔑', col: 0x2a5aff, tip: 'Passt ins blaue Schloss an der Ausgangstür.' },
+    yellow: { n: 'Gelber Schlüssel', ico: '🟡🔑', col: 0xffd020, tip: 'Passt ins gelbe Schloss an der Kellertür nach draußen.' }, green: { n: 'Grüner Schlüssel', ico: '🟢🔑', col: 0x30c040, tip: 'Öffnet den grünen Werkzeugschrank in der Garage.' },
+    purple: { n: 'Lila Schlüssel', ico: '🟣🔑', col: 0xa040e0, tip: 'Öffnet die lila Truhe auf dem Dachboden.' }, cutter: { n: 'Bolzenschneider', ico: '✂️', tip: 'Damit knackst du die Kette an der Ausgangstür.' },
+    hammer: { n: 'Hammer', ico: '🔨', tip: 'Damit schlägst du die Bretter an der vernagelten Tür im Keller weg.' }, screw: { n: 'Schraubenzieher', ico: '🪛', tip: 'Damit schraubst du die Riegelplatte an der Kellertür ab.' }, code: { n: 'Zettel mit Code', ico: '📝', tip: '' } };
+  const LOCKS = { red: { need: 'red', n: 'rotes Vorhängeschloss', ico: '🔴' }, blue: { need: 'blue', n: 'blaues Vorhängeschloss', ico: '🔵' }, chain: { need: 'cutter', n: 'Kette', ico: '⛓' }, yellow: { need: 'yellow', n: 'gelbes Vorhängeschloss', ico: '🟡' }, screw: { need: 'screw', n: 'zugeschraubte Riegelplatte', ico: '🔩' } };
+  const ITEMS = [], CONT = []; let CBOX = [], LOCKM = {}, SAFECODE = '0000';
+  function srng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  const MATS = {}; const mm = (k, c, o) => MATS[k] || (MATS[k] = new T.MeshStandardMaterial(Object.assign({ color: c, roughness: .7 }, o || {})));
+  function bx(par, w, h, d, m, x, y, z) { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; par.add(o); return o; }
+  function itemMesh(id) { const g = new T.Group(), I = GI[id];
+    if (I.col) { const km = new T.MeshStandardMaterial({ color: I.col, metalness: .7, roughness: .3, emissive: new T.Color(I.col).multiplyScalar(.25) }); const r = new T.Mesh(new T.TorusGeometry(.055, .018, 8, 14), km); r.rotation.x = Math.PI / 2; g.add(r); bx(g, .16, .022, .024, km, .1, 0, 0); bx(g, .024, .022, .05, km, .16, 0, .03); bx(g, .024, .022, .035, km, .12, 0, .025); }
+    else if (id === 'cutter') { for (const s2 of [-1, 1]) { const h = bx(g, .38, .03, .035, mm('red', 0xc02020), -.05, 0, s2 * .03); h.rotation.y = s2 * .08; } bx(g, .14, .04, .08, mm('steel', 0x8a8e94, { metalness: .8, roughness: .3 }), .2, 0, 0); }
+    else if (id === 'hammer') { bx(g, .34, .035, .035, mm('wood', 0x7a5228), 0, 0, 0); bx(g, .06, .06, .16, mm('steel', 0x8a8e94, { metalness: .8, roughness: .3 }), .17, 0, 0); }
+    else if (id === 'screw') { const h = new T.Mesh(new T.CylinderGeometry(.025, .025, .11, 10), mm('yel', 0xf0c020)); h.rotation.z = Math.PI / 2; h.position.x = -.06; g.add(h); const sh = new T.Mesh(new T.CylinderGeometry(.007, .007, .16, 6), mm('steel', 0x8a8e94, { metalness: .8, roughness: .3 })); sh.rotation.z = Math.PI / 2; sh.position.x = .08; g.add(sh); }
+    else if (id === 'code') { const c = document.createElement('canvas'); c.width = 128; c.height = 96; const q = c.getContext('2d'); q.fillStyle = '#f0ead8'; q.fillRect(0, 0, 128, 96); q.fillStyle = '#8a1010'; q.font = 'bold 20px Arial'; q.fillText('SAFE:', 10, 34); q.font = 'bold 34px Courier New'; q.fillText(SAFECODE, 14, 78); const p = new T.Mesh(new T.PlaneGeometry(.2, .15), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c) })); p.rotation.x = -Math.PI / 2; g.add(p); }
+    const gl = new T.PointLight(I.col || 0xd0d8ff, .18, 1.2, 2); gl.position.y = .15; g.add(gl); return g; }
+  // Behälter: kiste (Holzkiste mit Deckel), kommode (3 Schubladen), box (Werkzeugkasten), schrank (grün, abgeschlossen), truhe (lila), safe (Code)
+  function makeCont(type, x, y, z, ry, lock) {
+    const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry; scene.add(g); const out = []; const wood = mm('cwood', 0x6a4a2a), dark = mm('cdark', 0x2a2420), metal = mm('cmet', 0x5a5e62, { metalness: .6, roughness: .4 });
+    const addBox = (w, h, d) => { const c = Math.abs(Math.cos(ry)) > .5, hw = (c ? w : d) / 2, hd = (c ? d : w) / 2; const b = { x0: x - hw, y0: y, z0: z - hd, x1: x + hw, y1: y + h, z1: z + hd, tag: 'cont' }; W.boxes.push(b); CBOX.push(b); };
+    const fw = (lx, ly, lz) => { const v = new T.Vector3(lx, ly, lz).applyAxisAngle(new T.Vector3(0, 1, 0), ry); return { x: x + v.x, y: y + v.y, z: z + v.z }; };
+    const C = (o) => { const c = Object.assign({ id: CONT.length, type, g, open: false, k: 0, lock: lock || null, item: null }, o); CONT.push(c); out.push(c); return c; };
+    if (type === 'kiste') { bx(g, .7, .5, .5, wood, 0, .25, 0); for (const sx of [-.3, .3]) bx(g, .05, .52, .52, dark, sx, .25, 0); const lid = new T.Group(); lid.position.set(0, .5, -.25); g.add(lid); bx(lid, .72, .05, .52, wood, 0, .025, .26); addBox(.7, .55, .5); const p = fw(0, .5, 0); C({ x: p.x, y: p.y, z: p.z, lid, inside: [0, .51, 0], name: 'Holzkiste' }); }
+    else if (type === 'kommode') { bx(g, .9, .82, .45, wood, 0, .41, 0); addBox(.9, .82, .45); for (let i = 0; i < 3; i++) { const dr = new T.Group(); dr.position.set(0, .14 + i * .25, .02); g.add(dr); bx(dr, .8, .2, .4, mm('cwood2', 0x8a6a40), 0, 0, 0); bx(dr, .14, .03, .03, metal, 0, .02, .215); const p = fw(0, .14 + i * .25, .3); C({ x: p.x, y: p.y, z: p.z, drawer: dr, inside: [0, .1, 0], name: 'Schublade' }); } }
+    else if (type === 'box') { bx(g, .42, .18, .22, mm('cred', 0xa02020, { roughness: .5 }), 0, .09, 0); const lid = new T.Group(); lid.position.set(0, .18, -.11); g.add(lid); bx(lid, .43, .04, .23, mm('cred', 0xa02020, { roughness: .5 }), 0, .02, .115); bx(g, .16, .03, .03, metal, 0, .25, 0); const p = fw(0, .2, 0); C({ x: p.x, y: p.y, z: p.z, lid, inside: [0, .19, 0], name: 'Werkzeugkasten' }); }
+    else if (type === 'schrank') { const gm = mm('cgreen', 0x2a6a3a, { metalness: .4, roughness: .5 }); bx(g, 1.0, 1.9, .3, gm, 0, .95, -.1); bx(g, .96, 1.84, .02, mm('cdark', 0x2a2420), 0, .95, .06); for (const sx of [-.49, .49]) bx(g, .02, 1.9, .5, gm, sx, .95, 0); bx(g, 1.0, .02, .5, gm, 0, 1.89, 0); addBox(1.0, 1.9, .5); bx(g, .94, .03, .22, gm, 0, 1.0, .16); const doors = []; for (const sx of [-1, 1]) { const d = new T.Group(); d.position.set(sx * .5, .95, .26); g.add(d); bx(d, .5, 1.8, .03, gm, -sx * .25, 0, 0); doors.push(d); d.userData.sx = sx; } const lk = bx(g, .08, .1, .04, mm('lgreen', 0x30c040, { metalness: .6, emissive: 0x0a3a10 }), 0, 1.1, .3); const p = fw(0, 1.0, .4); C({ x: p.x, y: p.y, z: p.z, doors, inside: [0, 1.04, .16], lockM: lk, name: 'grüner Werkzeugschrank' }); }
+    else if (type === 'truhe') { const pm = mm('cpurple', 0x4a2a5a); bx(g, .9, .5, .55, pm, 0, .25, 0); for (const sx of [-.35, 0, .35]) bx(g, .06, .52, .57, mm('cgold', 0xb08a30, { metalness: .7 }), sx, .25, 0); const lid = new T.Group(); lid.position.set(0, .5, -.275); g.add(lid); bx(lid, .92, .1, .57, pm, 0, .05, .285); const lk = bx(g, .1, .12, .05, mm('lpurple', 0xa040e0, { metalness: .6, emissive: 0x2a0a3a }), 0, .42, .3); addBox(.9, .6, .55); const p = fw(0, .5, .1); C({ x: p.x, y: p.y, z: p.z, lid, inside: [0, .51, 0], lockM: lk, name: 'lila Truhe' }); }
+    else if (type === 'safe') { const sm = mm('csafe', 0x30343a, { metalness: .7, roughness: .35 }); bx(g, .7, .8, .42, sm, 0, .4, -.09); bx(g, .62, .7, .02, mm('cdark', 0x2a2420), 0, .4, .13); bx(g, .7, .05, .6, sm, 0, .025, 0); bx(g, .7, .05, .6, sm, 0, .775, 0); for (const sx of [-.33, .33]) bx(g, .04, .8, .6, sm, sx, .4, 0); addBox(.7, .8, .6); const d = new T.Group(); d.position.set(-.33, .4, .31); g.add(d); bx(d, .66, .7, .05, sm, .33, 0, 0); const dial = new T.Mesh(new T.CylinderGeometry(.07, .07, .03, 18), mm('cgold', 0xb08a30, { metalness: .7 })); dial.rotation.x = Math.PI / 2; dial.position.set(.45, .05, .04); d.add(dial); const p = fw(0, .55, .45); C({ x: p.x, y: p.y, z: p.z, doors: [d], safe: true, inside: [0, .1, .2], name: 'Safe' }); }
+    return out; }
   function placeItems() {
-    for (const it of ITEMS) scene.remove(it.m); ITEMS.length = 0;
-    const spots = W.SPOTS.filter((s) => s[1] > -6).sort(() => Math.random() - .5); const n = DIFF[S.diff].keys;
-    const keyM = new T.MeshStandardMaterial({ color: 0xffd24a, metalness: .9, roughness: .25, emissive: 0x3a2a00 });
-    for (let i = 0; i <= n; i++) { const [x, y, z] = spots[i]; const g = new T.Group(); if (i < n) { const r = new T.Mesh(new T.TorusGeometry(.06, .018, 8, 14), keyM); g.add(r); const s = new T.Mesh(new T.BoxGeometry(.16, .025, .025), keyM); s.position.x = .1; g.add(s); const t2 = new T.Mesh(new T.BoxGeometry(.025, .05, .025), keyM); t2.position.set(.16, -.03, 0); g.add(t2); } else { const h = new T.Mesh(new T.BoxGeometry(.04, .38, .04), new T.MeshStandardMaterial({ color: 0x6a4a2a })); h.position.y = .19; g.add(h); const hd = new T.Mesh(new T.BoxGeometry(.18, .07, .07), new T.MeshStandardMaterial({ color: 0x6a6e72, metalness: .8, roughness: .3 })); hd.position.y = .38; g.add(hd); g.rotation.z = Math.PI / 2; }
-      const gl = new T.PointLight(i < n ? 0xffd24a : 0xa0c0ff, .25, 2.2, 2); gl.position.y = .2; g.add(gl);
-      g.position.set(x, y + .06, z); scene.add(g); ITEMS.push({ id: i, kind: i < n ? 'key' : 'hammer', x, y, z, m: g }); }
+    for (const it of ITEMS) if (it.m.parent) it.m.parent.remove(it.m); ITEMS.length = 0; for (const c of CONT) scene.remove(c.g); CONT.length = 0; for (const b of CBOX) { const i = W.boxes.indexOf(b); if (i >= 0) W.boxes.splice(i, 1); } CBOX = [];
+    const r = srng(S.seed || 1); SAFECODE = String(1000 + Math.floor(r() * 9000));
+    const inBox = (x, y, z) => W.boxes.some((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > b.y0 && y < b.y1);
+    const faceOf = (x, y, z) => { const opts = [0, Math.PI / 2, Math.PI, -Math.PI / 2].map((a) => ({ a, ok: [.7, 1.1].every((d) => !inBox(x + Math.sin(a) * d, y + .5, z + Math.cos(a) * d)) })); const good = opts.filter((o) => o.ok); const want = Math.atan2(11 - x, 0) ; return (good.length ? good : opts).sort((p, q) => Math.abs(Math.sin((p.a - want) / 2)) - Math.abs(Math.sin((q.a - want) / 2)))[0].a; };
+    const spots = W.SPOTS.map((p) => ({ x: p[0], y: p[1], z: p[2], used: false }));
+    const take = (f) => { const c = spots.filter((p) => !p.used && f(p)); if (!c.length) return null; const p = c[Math.floor(r() * c.length)]; p.used = true; return p; };
+    const area = (p) => W.areaAt(p.x, p.y + .5, p.z), floor = (p) => Math.abs(p.y - Math.round(p.y)) < .01 && (p.y === 0 || p.y === -4 || p.y === -8);
+    // feste Spezial-Behälter
+    const ps = take((p) => area(p) === 'garage' && p.y === 0) || spots[0]; const schrank = makeCont('schrank', ps.x, ps.y, ps.z, faceOf(ps.x, ps.y, ps.z), 'green')[0];
+    const pt = take((p) => area(p) === 'dach') || spots[1]; const truhe = makeCont('truhe', pt.x, pt.y, pt.z, faceOf(pt.x, pt.y, pt.z), 'purple')[0];
+    const pf = take((p) => area(p) === 'keller' && p.y === -4) || spots[2]; const safe = makeCont('safe', pf.x, pf.y, pf.z, faceOf(pf.x, pf.y, pf.z), 'code')[0];
+    const tiefC = []; for (const p of spots.filter((q) => !q.used && area(q) === 'tief')) { p.used = true; tiefC.push(...makeCont('kiste', p.x, p.y, p.z, faceOf(p.x, p.y, p.z))); }
+    // alle anderen Plätze: Kisten, Kommoden, Werkzeugkästen
+    const normal = []; for (const p of spots.filter((q) => !q.used)) { const t = floor(p) ? (r() < .5 ? 'kommode' : 'kiste') : 'box'; normal.push(...makeCont(t, p.x, p.y, p.z, faceOf(p.x, p.y, p.z))); }
+    const put = (id, c) => { c.item = id; const m = itemMesh(id); m.position.set(...c.inside); (c.drawer || c.g).add(m); m.rotation.y = r() * 6; ITEMS.push({ id, c, m }); };
+    const pool = normal.slice(); const grab = (f) => { const c = pool.filter(f); const q = c.length ? c[Math.floor(r() * c.length)] : pool[0]; pool.splice(pool.indexOf(q), 1); return q; };
+    // in jeder Ebene etwas Wichtiges, damit man überall suchen muss
+    put('red', grab((c) => W.areaAt(c.x, c.y, c.z) === 'keller')); put('purple', grab((c) => W.areaAt(c.x, c.y, c.z) === 'garage')); put('green', grab((c) => W.areaAt(c.x, c.y, c.z) === 'dach' || W.areaAt(c.x, c.y, c.z) === 'keller'));
+    put('yellow', grab((c) => W.areaAt(c.x, c.y, c.z) === 'garage')); put('code', grab(() => true));
+    put('cutter', schrank); put('hammer', truhe); put('blue', safe); put('screw', tiefC.length ? tiefC[Math.floor(r() * tiefC.length)] : grab(() => true));
+    // Schlösser an den Türen
+    for (const k in LOCKM) if (LOCKM[k].parent) LOCKM[k].parent.remove(LOCKM[k]); LOCKM = {};
+    const pad = (col) => { const g = new T.Group(); const m = new T.MeshStandardMaterial({ color: col, metalness: .7, roughness: .3, emissive: new T.Color(col).multiplyScalar(.2) }); bx(g, .12, .1, .05, m, 0, 0, 0); const sh = new T.Mesh(new T.TorusGeometry(.04, .012, 6, 12, Math.PI), mm('steel', 0x8a8e94, { metalness: .8, roughness: .3 })); sh.position.y = .05; g.add(sh); return g; };
+    const dm = W.doors.main, dk = W.doors.keller;
+    LOCKM.red = pad(0xe02424); LOCKM.red.position.set(dm.x - .45, 1.15, 109.93); LOCKM.blue = pad(0x2a5aff); LOCKM.blue.position.set(dm.x - .45, .8, 109.93);
+    LOCKM.chain = new T.Group(); for (let i = 0; i < 9; i++) { const l = new T.Mesh(new T.TorusGeometry(.045, .012, 6, 12), mm('steel', 0x8a8e94, { metalness: .8, roughness: .3 })); l.position.set(-.5 + i * .11, Math.sin(i * .4) * .04, 0); l.rotation.y = i % 2 ? Math.PI / 2 : 0; LOCKM.chain.add(l); } LOCKM.chain.position.set(dm.x - .1, 1.0, 109.92);
+    LOCKM.yellow = pad(0xffd020); LOCKM.yellow.position.set(dk.x + .5, dk.y + .05, 103.93);
+    LOCKM.screw = new T.Group(); bx(LOCKM.screw, .3, .16, .02, mm('steel', 0x8a8e94, { metalness: .8, roughness: .3 }), 0, 0, 0); for (const sx of [-.11, .11]) for (const sy of [-.05, .05]) { const sc = new T.Mesh(new T.CylinderGeometry(.012, .012, .02, 6), mm('cdark', 0x2a2420)); sc.rotation.x = Math.PI / 2; sc.position.set(sx, sy, .012); LOCKM.screw.add(sc); } LOCKM.screw.position.set(dk.x + .5, dk.y + .35, 103.93);
+    for (const k in LOCKM) scene.add(LOCKM[k]);
   }
+  function updateConts(dt) { for (const c of CONT) { const want = c.open ? 1 : 0; if (Math.abs(c.k - want) < .001) continue; c.k += (want - c.k) * Math.min(1, dt * 7); if (Math.abs(c.k - want) < .01) c.k = want;
+    if (c.lid) c.lid.rotation.x = -c.k * 1.7; if (c.drawer) c.drawer.position.z = .02 + c.k * .34; if (c.doors) for (const d of c.doors) d.rotation.y = (c.safe ? -1 : -(d.userData.sx || 1)) * c.k * 1.9; } }
+  function applyOpen(c, silent) { c.open = true; if (c.lockM) c.lockM.visible = false; c.lock = null; if (!silent) { snd.creak(c); if (!c.item || S.taken[c.item]) toast(pick(['Leer.', 'Nichts drin.', 'Nur Staub und alte Schrauben.', 'Hier ist nichts.', 'Nur Spinnweben.']), 1.4); } }
   // ---------- Wegfindung (Knoten) ----------
   function graph(nodes) { for (const a of nodes) a.n = []; for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) { const a = nodes[i], b = nodes[j]; if (Math.abs(a.y - b.y) > .5) continue; if (Math.hypot(a.x - b.x, a.z - b.z) < 8.6 && los(a.x, a.y + 1, a.z, b.x, b.y + 1, b.z)) { a.n.push(b); b.n.push(a); } } }
   function nearestNode(nodes, x, y, z) { let b = null, bd = 1e9; for (const n of nodes) { if (Math.abs(n.y - y) > 1.5) continue; const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; b = n; } } return b; }
@@ -151,8 +211,10 @@
   let holdT = 0, CUR = null;
   function interactables() {
     const out = [];
-    for (const it of ITEMS) if (!S.taken[it.id]) out.push({ x: it.x, y: it.y + .3, z: it.z, r: 1.6, label: it.kind === 'key' ? 'E: Schlüssel aufheben' : 'E: Hammer aufheben', fn: () => act({ a: 'pick', id: it.id }) });
-    for (const k of ['main', 'keller']) { const d = W.doors[k]; const left = S.locks[k]; out.push({ x: d.x, y: d.y, z: d.z, r: 1.8, label: left > 0 ? (S.inv.keys > 0 ? `E: Schloss aufschließen (${left} übrig)` : `🔒 ${d.name}: noch ${left} Schlösser – du brauchst Schlüssel`) : 'E: TÜR ÖFFNEN – ENTKOMMEN!', can: left === 0 || S.inv.keys > 0, fn: () => act({ a: left > 0 ? 'unlock' : 'escape', door: k }) }); }
+    for (const c of CONT) { if (!c.open) { const need = c.lock === 'green' ? 'green' : c.lock === 'purple' ? 'purple' : c.lock === 'code' ? 'code' : null; const has = !need || S.inv[need];
+        out.push({ x: c.x, y: c.y, z: c.z, r: 1.35, can: has, label: !need ? 'E: ' + c.name + ' öffnen' : has ? (need === 'code' ? 'E: Code ' + SAFECODE + ' eingeben' : 'E: ' + c.name + ' mit ' + GI[need].n.toLowerCase() + ' aufschließen') : '🔒 ' + c.name + ' – ' + (need === 'code' ? 'du brauchst den Code' : 'du brauchst den ' + GI[need].n.toLowerCase()), fn: () => act({ a: 'open', c: c.id }) }); }
+      else if (c.item && !S.taken[c.item]) out.push({ x: c.x, y: c.y, z: c.z, r: 1.35, can: true, label: 'E: ' + GI[c.item].ico + ' ' + GI[c.item].n + ' nehmen', fn: () => act({ a: 'pick', id: c.item }) }); }
+    for (const k of ['main', 'keller']) { const d = W.doors[k]; const left = S.locks[k]; const can = left.find((l) => S.inv[LOCKS[l].need]); out.push({ x: d.x, y: d.y, z: d.z, r: 1.8, label: left.length ? (can ? `E: ${LOCKS[can].n} öffnen` : `🔒 ${d.name}: noch ${left.map((l) => LOCKS[l].ico + ' ' + LOCKS[l].n).join(', ')}`) : 'E: TÜR ÖFFNEN – ENTKOMMEN!', can: !left.length || !!can, fn: () => act(left.length ? { a: 'unlock', door: k, lock: can } : { a: 'escape', door: k }) }); }
     if (!S.secret) { const d = W.doors.secret; out.push({ x: d.x, y: d.y, z: d.z, r: 1.8, label: S.inv.hammer ? 'E halten: Bretter wegschlagen (laut!)' : '🔨 Vernagelt – du brauchst einen Hammer', can: S.inv.hammer, hold: 2.2, fn: () => act({ a: 'boards' }) }); }
     if (!S.caro && S.secret) out.push({ x: W.table.x + 1.4, y: W.table.y, z: W.table.z, r: 2.2, label: 'E halten: Carolina losbinden', hold: 3, can: true, fn: () => act({ a: 'free' }) });
     if (P.y < 1 && P.y > -1) out.push({ x: 12.5, y: 1, z: 92.6, r: 1.3, label: 'E: Leiter hochklettern (Ruslan hört das!)', can: true, fn: () => { P.climb = { t: 0, dur: 2.6, x0: P.x, y0: P.y, z0: P.z, x1: 12.5, y1: 4.32, z1: 95.4 }; noise(12.5, 2, 93, 16); } });
@@ -171,12 +233,13 @@
   // Aktionen laufen beim Host (oder alleine direkt)
   function act(a) { if (S.net && !S.host) { netSend('e', a); return; } applyAct(a, 'me'); }
   function applyAct(a, from) {
-    if (a.a === 'pick') { const it = ITEMS.find((q) => q.id === a.id); if (!it || S.taken[it.id]) return; S.taken[it.id] = 1; it.m.visible = false; if (it.kind === 'key') { S.inv.keys++; toast('🔑 Schlüssel gefunden! (' + (S.inv.keys) + ' dabei)', 2.2); } else { S.inv.hammer = true; toast('🔨 Hammer gefunden! Damit bekommst du die vernagelte Tür im Keller auf.', 3.5); } snd.key(); noise(it.x, it.y, it.z, 3); }
-    else if (a.a === 'unlock') { if (S.inv.keys <= 0 || S.locks[a.door] <= 0) return; S.inv.keys--; S.locks[a.door]--; const d = W.doors[a.door]; snd.unlock(d); noise(d.x, d.y, d.z, 10); toast(S.locks[a.door] ? '🔓 Ein Schloss offen – noch ' + S.locks[a.door] : '🚪 Alle Schlösser offen! Jetzt raus hier!', 2.5); }
+    if (a.a === 'open') { const c = CONT[a.c]; if (!c || c.open) return; const need = c.lock === 'green' ? 'green' : c.lock === 'purple' ? 'purple' : c.lock === 'code' ? 'code' : null; if (need && !S.inv[need]) return; if (need) { snd.unlock(c); toast('🔓 ' + c.name + ' ist offen!', 1.8); } applyOpen(c); S.opened[c.id] = 1; noise(c.x, c.y, c.z, c.type === 'kommode' || c.type === 'box' ? 4 : 7); }
+    else if (a.a === 'pick') { const it = ITEMS.find((q) => q.id === a.id); if (!it || S.taken[it.id] || !it.c.open) return; S.taken[it.id] = 1; it.m.visible = false; S.inv[it.id] = true; const I = GI[it.id]; toast(I.ico + ' <b>' + I.n + '</b> gefunden! ' + (it.id === 'code' ? 'Der Code für den Safe im Keller: <b>' + SAFECODE + '</b>' : I.tip), 4); snd.key(); noise(it.c.x, it.c.y, it.c.z, 3); }
+    else if (a.a === 'unlock') { const left = S.locks[a.door]; if (!left || !left.includes(a.lock) || !S.inv[LOCKS[a.lock].need]) return; left.splice(left.indexOf(a.lock), 1); if (LOCKM[a.lock]) LOCKM[a.lock].visible = false; const d = W.doors[a.door]; snd.unlock(d); noise(d.x, d.y, d.z, a.lock === 'chain' ? 14 : 10); toast(left.length ? '🔓 ' + LOCKS[a.lock].n + ' ist ab – noch ' + left.map((l) => LOCKS[l].ico).join(' ') : '🚪 Alles offen! Jetzt raus hier!', 2.6); }
     else if (a.a === 'boards') { if (!S.inv.hammer || S.secret) return; S.secret = true; const d = W.doors.secret; d.boards.visible = false; const i = W.boxes.indexOf(d.b); if (i >= 0) W.boxes.splice(i, 1); snd.bang(d); noise(d.x, d.y, d.z, 30); toast('🪓 Die Bretter sind weg. Eine Treppe führt noch tiefer runter …', 3); }
     else if (a.a === 'free') { if (S.caro) return; S.caro = true; CARO.g.rotation.set(0, Math.PI / 2, 0); CARO.g.position.set(W.table.x + 1.6, -8, W.table.z); toast('⛓ Carolina ist frei. Sie sieht dich lange an. Zu lange.', 3.5); say('Danke, Kind.', { who: 'Carolina', pitch: .3 }); }
     else if (a.a === 'power') { S.power = true; S.powerT = rnd(60, 110); snd.power(); toast('💡 Strom ist wieder an.', 1.8); }
-    else if (a.a === 'escape') { if (S.locks[a.door] > 0) return; ending(a.door === 'main' ? 'main' : S.caro ? 'caro' : 'bernhard'); }
+    else if (a.a === 'escape') { if (S.locks[a.door].length) return; ending(a.door === 'main' ? 'main' : S.caro ? 'caro' : 'bernhard'); }
     if (S.net && S.host) netBroadcast(true);
   }
   // ---------- Ruslan ----------
@@ -200,12 +263,12 @@
     for (const t of PL) { const a = areaOf(t); if (a === 'keller' || a === 'tief') continue; if (canSee(e, e.y > 3.5 ? 1.2 : 2.85, t, 15 + day)) { const d = Math.hypot(t.x - e.x, t.z - e.z); if (d < sd) { sd = d; seen = t; } } }
     let spd = 0, goal = null;
     if (seen) { if (e.state !== 'chase') { e.state = 'chase'; snd.sting(); if (Math.random() < .6) say(pick(['DA SEID IHR!', 'ICH SEHE DICH!', 'Lauf ruhig. Lauf.']), { who: 'Ruslan', pos: e, deep: true }); } e.last = { x: seen.x, y: seen.y, z: seen.z }; e.lost = 0; }
-    if (e.state === 'chase') { goal = e.last; spd = (2.85 + day * .17) * D.spd; if (!seen) { e.lost += dt; if (e.lost > (PL.some(hiddenAt) ? 1.2 : 2.2)) { e.state = 'search'; e.goal = e.last; e.searchT = 7; if (Math.random() < .5) say(pick(['Wo bist du …?', 'Ich rieche dich.', 'Komm raus, komm raus …']), { who: 'Ruslan', pos: e, deep: true }); } }
+    if (e.state === 'chase') { goal = e.last; spd = chaseSpd(D, day); if (!seen) { e.lost += dt; if (e.lost > (PL.some(hiddenAt) ? 1.2 : 2.2)) { e.state = 'search'; e.goal = e.last; e.searchT = 7; if (Math.random() < .5) say(pick(['Wo bist du …?', 'Ich rieche dich.', 'Komm raus, komm raus …']), { who: 'Ruslan', pos: e, deep: true }); } }
       // Ab Tag 4: Speckball in Zeitlupe werfen
       e.throwCd -= dt; if (day >= 4 && seen && sd > 5 && sd < 14 && e.throwCd <= 0) { e.throwCd = rnd(9, 14); const p = { x: e.x, y: e.y + 2.6, z: e.z, vx: 0, vy: 0, vz: 0, t: 0 }; const dx = seen.x - e.x, dz = seen.z - e.z, dd = Math.hypot(dx, dz); p.vx = dx / dd * 6.5; p.vz = dz / dd * 6.5; p.vy = 2; const m = new T.Mesh(new T.SphereGeometry(.22, 12, 10), new T.MeshStandardMaterial({ color: 0xe8c8b8, roughness: .5 })); scene.add(m); p.m = m; PROJ.push(p); S.slow = 1.4; say('FANG!', { who: 'Ruslan', pos: e, deep: true }); } }
-    else if (e.state === 'investigate') { goal = e.goal; spd = 1.9 * D.spd; if (Math.hypot(e.goal.x - e.x, e.goal.z - e.z) < 1.2 && Math.abs(e.goal.y - e.y) < 1.5) { e.state = 'search'; e.searchT = 5; } }
+    else if (e.state === 'investigate') { goal = e.goal; spd = Math.max(D.pat + .35, 1.9 * D.spd); if (Math.hypot(e.goal.x - e.x, e.goal.z - e.z) < 1.2 && Math.abs(e.goal.y - e.y) < 1.5) { e.state = 'search'; e.searchT = 5; } }
     else if (e.state === 'search') { e.searchT -= dt; goal = e.goal; spd = 1.2 * D.spd; if (e.searchT <= 0 || Math.hypot(e.goal.x - e.x, e.goal.z - e.z) < 1) { e.state = 'patrol'; e.tgt = null; } }
-    else { if (!e.tgt || Math.hypot(e.tgt.x - e.x, e.tgt.z - e.z) < 1.2) e.tgt = pick(W.nodes.filter((n) => !n.lad)); goal = e.tgt; spd = 1.5 * D.spd; }
+    else { if (!e.tgt || Math.hypot(e.tgt.x - e.x, e.tgt.z - e.z) < 1.2) { const tp = pick(PL); const near = tp && (areaOf(tp) === 'garage' || areaOf(tp) === 'dach') ? W.nodes.filter((n) => !n.lad && Math.abs(n.y - tp.y) < 1.5 && Math.hypot(n.x - tp.x, n.z - tp.z) < 22) : []; e.tgt = near.length && Math.random() < D.hunt ? pick(near) : pick(W.nodes.filter((n) => !n.lad)); if (near.length && Math.random() < .25) say(pick(['Ich weiß, dass du hier bist …', 'Komm raus, Kind.', 'Hier irgendwo …']), { who: 'Ruslan', pos: e, deep: true }); } goal = e.tgt; spd = D.pat; }
     // Spieler im Keller: Ruslan kann nicht runter – wartet oben an der Treppe
     if (goal && W.areaAt(goal.x, goal.y, goal.z) !== 'garage' && W.areaAt(goal.x, goal.y, goal.z) !== 'dach') { goal = { x: 1.4, y: 0, z: 26.5 }; if (e.state === 'chase' && Math.hypot(e.x - 1.4, e.z - 26.5) < 1.5) { e.state = 'patrol'; if (Math.random() < .5) say('Da unten wartet etwas Schlimmeres als ich.', { who: 'Ruslan', pos: e, deep: true }); } }
     if (e.y > 3.5) spd *= .7; if (e.state === 'search' && (e.searchT % 4) < 1.7) spd *= .3; if (goal && spd > 0) moveAlong(e, W.nodes, goal, spd, dt, .45);
@@ -260,20 +323,20 @@
   function onNet(k, m) {
     if (k === 'l') { const pl = S.net.players.get(m.from) || {}; Object.assign(pl, { id: m.from, who: m.who, name: m.name, host: m.host, seen: performance.now() }); S.net.players.set(m.from, pl); renderLobby(); if (S.host && S.state === 'lobby') netSend('lobby', { diff: S.diff }); return; }
     if (k === 'lobby' && !S.host) { S.diff = m.diff; renderLobby(); return; }
-    if (k === 'start' && !S.host) { S.diff = m.diff; startGame(m.seedItems); return; }
+    if (k === 'start' && !S.host) { S.diff = m.diff; S.seed = m.seed || 1; startGame(); return; }
     if (k.startsWith('p') && S.state !== 'menu') { let o = OTHERS.get(m.from); if (!o) { o = { id: m.from, who: m.who, model: CH.kid(m.who || 'viktor') }; scene.add(o.model.g); OTHERS.set(m.from, o); } const ox = o.x || m.x, oz = o.z || m.z; Object.assign(o, { x: m.x, y: m.y, z: m.z, yaw: m.yaw, crouch: !!m.c, crawl: m.c === 2, flash: m.f }); o.model.anim(m.c === 2 ? 'crawl' : m.c ? 'crouch' : Math.hypot(m.x - ox, m.z - oz) > .05 ? 'walk' : 'idle', .1, 1); o.model.g.position.set(m.x, m.y, m.z); o.model.g.rotation.y = m.yaw + Math.PI; return; }
     if (k === 'e' && S.host) { applyAct(m, m.from); return; }
     if (k === 'h' && !S.host) { // Host-Zustand übernehmen
-      S.day = m.day; S.dayT = m.dt; S.power = m.pw; S.inv = m.inv; S.locks = m.lk; if (m.sec && !S.secret) { S.secret = true; W.doors.secret.boards.visible = false; const i = W.boxes.indexOf(W.doors.secret.b); if (i >= 0) W.boxes.splice(i, 1); } if (m.caro && !S.caro) { S.caro = true; CARO.g.rotation.set(0, Math.PI / 2, 0); CARO.g.position.set(W.table.x + 1.6, -8, W.table.z); }
+      S.day = m.day; S.dayT = m.dt; S.power = m.pw; S.inv = m.inv; S.locks = m.lk; for (const k in LOCKM) LOCKM[k].visible = S.locks.main.includes(k) || S.locks.keller.includes(k); for (const id of (m.op || [])) { const c = CONT[id]; if (c && !c.open) { applyOpen(c, true); S.opened[id] = 1; } } if (m.sec && !S.secret) { S.secret = true; W.doors.secret.boards.visible = false; const i = W.boxes.indexOf(W.doors.secret.b); if (i >= 0) W.boxes.splice(i, 1); } if (m.caro && !S.caro) { S.caro = true; CARO.g.rotation.set(0, Math.PI / 2, 0); CARO.g.position.set(W.table.x + 1.6, -8, W.table.z); }
       for (const id of m.tk) if (!S.taken[id]) { S.taken[id] = 1; const it = ITEMS.find((q) => q.id === id); if (it) it.m.visible = false; }
       Object.assign(RU, { x: m.r[0], y: m.r[1], z: m.r[2], yaw: m.r[3], state: m.r[4] }); place(RU); RU.anim(m.r[1] > 3.5 ? 'crawl' : m.r[4] === 'chase' ? 'run' : m.r[4] === 'search' ? 'search' : 'walk', .12, 1); Object.assign(N2, { x: m.n[0], y: m.n[1], z: m.n[2], yaw: m.n[3] }); place(N2); N2.anim('walk', .12, .6); return; }
     if (k === 'x') { if (m.a === 'caught') { snd.scream(); doCaught(m.why); } else if (m.a === 'day') { S.day = m.day; respawnPlayer(); } else if (m.a === 'end') playEnding(m.kind); }
   }
-  function netBroadcast(force) { if (!S.net || !S.host) return; netSend('h', { day: S.day, dt: S.dayT, pw: S.power, inv: S.inv, lk: S.locks, sec: S.secret, caro: S.caro, tk: Object.keys(S.taken).map(Number), r: [RU.x, RU.y, RU.z, RU.yaw, RU.state], n: [N2.x, N2.y, N2.z, N2.yaw] }); void force; }
+  function netBroadcast(force) { if (!S.net || !S.host) return; netSend('h', { day: S.day, dt: S.dayT, pw: S.power, inv: S.inv, lk: S.locks, sec: S.secret, caro: S.caro, tk: Object.keys(S.taken), op: Object.keys(S.opened).map(Number), r: [RU.x, RU.y, RU.z, RU.yaw, RU.state], n: [N2.x, N2.y, N2.z, N2.yaw] }); void force; }
   // ---------- Menü / Lobby ----------
   const WHO = [['krueck', '🦯 Krücken-Kämpfer'], ['viktor', '🧟 Viktor'], ['richard', '💪 Richard']];
   function renderLobby() {
-    $('diffs').innerHTML = DIFF.map((d, i) => `<button class="mb ${S.diff === i ? 'sel' : ''}" data-d="${i}" ${S.net && !S.host ? 'disabled' : ''}>${d.n}<small>${d.keys} Schlüssel · Tag ${Math.round(d.day / 60)} min</small></button>`).join('');
+    $('diffs').innerHTML = DIFF.map((d, i) => `<button class="mb ${S.diff === i ? 'sel' : ''}" data-d="${i}" ${S.net && !S.host ? 'disabled' : ''}>${d.n}<small>${d.d} · Tag ${Math.round(d.day / 60)} min</small></button>`).join('');
     $('diffs').querySelectorAll('button').forEach((b) => b.onclick = () => { S.diff = +b.dataset.d; renderLobby(); if (S.net && S.host) netSend('lobby', { diff: S.diff }); });
     const taken = new Set(S.net ? [...S.net.players.values()].map((p) => p.who) : []);
     $('whos').innerHTML = WHO.map(([id, n]) => `<button class="mb ${P.who === id ? 'sel' : ''}" data-w="${id}" ${taken.has(id) && P.who !== id ? 'disabled' : ''}>${n}</button>`).join('');
@@ -284,21 +347,21 @@
   $('bots').onclick = () => { S.bots = (S.bots + 1) % 3; renderLobby(); };
   $('bHost').onclick = () => { const code = Math.random().toString(36).slice(2, 6).toUpperCase(); netConnect(code, true, () => toast('Raum erstellt: ' + code, 3)); renderLobby(); };
   $('bJoin').onclick = () => { const c = ($('code').value || '').trim(); if (c.length < 3) { toast('Code eingeben', 2); return; } netConnect(c, false, () => toast('Verbunden mit Raum ' + c.toUpperCase(), 3)); renderLobby(); };
-  $('bStart').onclick = () => { au(); if (S.net && S.host) netSend('start', { diff: S.diff }); startIntro(); };
+  $('bStart').onclick = () => { au(); S.seed = 1 + Math.floor(Math.random() * 1e9); if (S.net && S.host) netSend('start', { diff: S.diff, seed: S.seed }); startIntro(); };
   // Vorschau: alle Filme hintereinander (nur kurz verfügbar, bis 04.12.2026)
   if (DEBUG) { const fb = document.createElement('button'); fb.id = 'bFilms'; fb.className = $('bStart').className; fb.textContent = '🎬 Alle Filme ansehen (Vorschau)'; fb.style.cssText = 'margin-top:8px;background:#3a0a0a;border-color:#a33'; $('bStart').insertAdjacentElement('afterend', fb);
     fb.onclick = () => { au(); const L = ['intro', 'caroScene', 'nina', 'bernhard', 'caro', 'over']; let i = 0; S.state = 'film'; $('menu').classList.add('hide'); const next = () => { if (i >= L.length) { S.state = 'menu'; $('menu').classList.remove('hide'); return; } FILM.play(L[i++], R, next); }; next(); }; }
   function startIntro() { buildWorld(); S.state = 'film'; $('menu').classList.add('hide'); FILM.play('intro', R, () => startGame(true)); }
   function startGame(fromIntro) {
-    buildWorld(); if (!RU) { setupGraph(); spawnChars(); } W.makeCreaks(S.diff); placeItems();
-    Object.assign(S, { state: 'play', day: 1, dayT: DIFF[S.diff].day, power: true, powerT: rnd(60, 100), inv: { keys: 0, hammer: false }, taken: {}, locks: { main: DIFF[S.diff].keys, keller: DIFF[S.diff].keys }, secret: false, caro: false, caroSeen: false, slow: 0 });
+    buildWorld(); if (!RU) { setupGraph(); spawnChars(); } W.makeCreaks(S.diff); if (!S.seed) S.seed = 1 + Math.floor(Math.random() * 1e9); placeItems();
+    Object.assign(S, { state: 'play', day: 1, dayT: DIFF[S.diff].day, power: true, powerT: rnd(60, 100), inv: {}, taken: {}, opened: {}, locks: { main: ['red', 'blue', 'chain'], keller: ['yellow', 'screw'] }, secret: false, caro: false, caroSeen: false, slow: 0 });
     W.doors.secret.boards.visible = true; if (!W.boxes.includes(W.doors.secret.b)) W.boxes.push(W.doors.secret.b);
     CARO.g.position.set(W.table.x, W.table.y + .05, W.table.z); CARO.g.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
     respawnPlayer(); $('menu').classList.add('hide'); $('end').classList.add('hide'); $('hud').classList.remove('hide'); if (isTouch) $('touch').classList.remove('hide');
     for (const o of [...OTHERS.values()].filter((q) => q.bot)) { scene.remove(o.model.g); OTHERS.delete(o.id); }
     const used = new Set([P.who, ...(S.net ? [...S.net.players.values()].map((p) => p.who) : [])]);
     for (let i = 0; i < S.bots && !S.net; i++) { const w = WHO.map((q) => q[0]).find((q) => !used.has(q)); if (!w) break; used.add(w); const o = { id: 'bot' + i, bot: true, who: w, model: CH.kid(w), x: P.x + 1 + i, y: 0, z: P.z, yaw: 0 }; scene.add(o.model.g); OTHERS.set(o.id, o); }
-    ambient(true); toast('🔑 Finde ' + DIFF[S.diff].keys + ' Schlüssel und entkomme – schnell, bevor die 5 Nächte vorbei sind!', 5);
+    ambient(true); toast('🔍 Durchsuche Schubladen, Kisten und Schränke! Ausgangstür: 🔴 🔵 ⛓ · Kellertür: 🟡 🔩 – und Ruslan sucht dich …', 6);
     if (fromIntro) { S.glide = { t: 0 }; const tt = document.createElement('div'); tt.textContent = '5 NÄCHTE MIT RUSLAN'; tt.style.cssText = 'position:fixed;left:0;right:0;top:38%;text-align:center;z-index:30;pointer-events:none;color:#c01818;font:900 clamp(32px,7vw,84px) Impact,Arial Black,sans-serif;letter-spacing:4px;text-shadow:0 0 18px #000,0 0 4px #000;transition:opacity 1.2s'; document.body.appendChild(tt); setTimeout(() => { tt.style.opacity = 0; }, 3400); setTimeout(() => tt.remove(), 4800); } else setTimeout(() => say('Willkommen in meiner Garage.', { who: 'Ruslan', deep: true }), 1800);
     $('dayBig').textContent = 'TAG 1 / 5'; $('dayBig').classList.remove('on'); void $('dayBig').offsetWidth; $('dayBig').classList.add('on');
     if (!isTouch) try { canvas.requestPointerLock(); } catch (e) { /* egal */ }
@@ -311,8 +374,8 @@
   // ---------- HUD ----------
   function hud() {
     const m = Math.max(0, S.dayT); $('day').textContent = `TAG ${S.day}/5 · ${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
-    $('inv').textContent = `🔑 ${S.inv.keys}  ${S.inv.hammer ? '🔨' : ''}  ·  Tür: ${S.locks.main ? '🔒×' + S.locks.main : '🔓'}  Keller-Tür: ${S.locks.keller ? '🔒×' + S.locks.keller : '🔓'}`;
-    $('obj').textContent = S.locks.main && S.locks.keller ? 'Finde die Schlüssel (' + (S.inv.keys + DIFF[S.diff].keys * 2 - S.locks.main - S.locks.keller) + ' benutzt/gefunden) – Garage, Keller, Dachboden' : 'Eine Tür ist offen – RAUS!';
+    { const have = Object.keys(GI).filter((k) => S.inv[k]).map((k) => GI[k].ico).join(' '); $('inv').textContent = (have || '🎒 leer') + '  ·  Ausgang: ' + (S.locks.main.length ? S.locks.main.map((l) => LOCKS[l].ico).join('') : '🔓') + '  Kellertür: ' + (S.locks.keller.length ? S.locks.keller.map((l) => LOCKS[l].ico).join('') : '🔓'); }
+    $('obj').textContent = S.locks.main.length && S.locks.keller.length ? 'Durchsuche Schubladen, Kisten, Werkzeugkästen und Schränke – Garage, Keller, Dachboden' : 'Eine Tür ist offen – RAUS!';
     $('stam').style.width = (P.stam * 100) + '%'; $('dark').style.opacity = S.power ? 0 : .35;
     const chase = RU && RU.state === 'chase'; $('vig').style.opacity = chase ? .9 : 0;
   }
@@ -323,7 +386,7 @@
     if (S.state === 'film') { FILM.update(dt); useEdge = false; return; }
     if (S.slow > 0) { S.slow -= dt; dt *= .35; }
     if (S.state === 'play') {
-      S.t += dt; stepPlayer(dt); updateInteract(dt); updateProj(dt); updatePusha(dt); updateBots(dt);
+      S.t += dt; stepPlayer(dt); updateInteract(dt); updateConts(dt); updateProj(dt); updatePusha(dt); updateBots(dt);
       if (!S.net || S.host) { updateRuslan(dt); updateNina2(dt); S.dayT -= dt; if (S.dayT <= 0) { snd.sting(); nextDay('🌅 Die Nacht ist vorbei. Tag ' + (S.day + 1) + ' – Ruslan ist noch wütender.'); } }
       if (!S.caroSeen && P.y < -6.5) { S.caroSeen = true; S.state = 'film'; FILM.play('caroScene', R, () => { S.state = 'play'; if (!isTouch) try { canvas.requestPointerLock(); } catch (e) { /* egal */ } }); }
       if (S.net) { sendT -= dt; if (sendT <= 0) { sendT = .1; netSend('p' + ME_ID, { who: P.who, x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(2), c: P.crawl ? 2 : P.crouch ? 1 : 0, f: P.flash }); if (S.host) netBroadcast(); } }
@@ -345,5 +408,5 @@
   let mT = 0; function menuCam(dt) { mT += dt; if (!built) { buildWorld(); setupGraph(); spawnChars(); } camera.position.set(11 + Math.sin(mT * .1) * 5, 1.4, 40 + Math.sin(mT * .05) * 20); camera.lookAt(11, 1.4, 70); RU.anim('walk', dt, .5); RU.x = 11; RU.z = 64 + Math.sin(mT * .2) * 3; RU.yaw = Math.PI; place(RU); for (const l of W.lamps) { l.l.intensity = Math.random() < .02 ? 0 : l.base * .6; } }
   renderLobby(); requestAnimationFrame(loop);
   window.FNX = { T, scene, flash, canvas, S, W, get RU() { return RU; }, built: () => built };
-  if (DEBUG) window.FN = { REND: R, S, P, W, startGame, ending, caught, get RU() { return RU; }, get N2() { return N2; }, ITEMS, applyAct, nextDay };
+  if (DEBUG) window.FN = { REND: R, S, P, W, startGame, ending, caught, get RU() { return RU; }, get N2() { return N2; }, ITEMS, CONT, applyAct, nextDay, placeItems };
 })();
