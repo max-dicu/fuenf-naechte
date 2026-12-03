@@ -126,12 +126,18 @@
   const MATS = {}; const mm = (k, c, o) => MATS[k] || (MATS[k] = new T.MeshStandardMaterial(Object.assign({ color: c, roughness: .7 }, o || {})));
   function bx(par, w, h, d, m, x, y, z) { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; par.add(o); return o; }
   function itemMesh(id) { const g = new T.Group(), I = GI[id];
-    if (I.col) { const km = new T.MeshStandardMaterial({ color: I.col, metalness: .7, roughness: .3, emissive: new T.Color(I.col).multiplyScalar(.25) }); const r = new T.Mesh(new T.TorusGeometry(.055, .018, 8, 14), km); r.rotation.x = Math.PI / 2; g.add(r); bx(g, .16, .022, .024, km, .1, 0, 0); bx(g, .024, .022, .05, km, .16, 0, .03); bx(g, .024, .022, .035, km, .12, 0, .025); }
+    if (I.col) { // echter Schlüssel: Kunststoffgriff in Farbe, Metallbart mit Zacken
+      const head = mm("kh" + id, I.col, { roughness: .45 }), steel = mm("ksteel", 0xb8bcc0, { metalness: .85, roughness: .28 });
+      const hd = new T.Mesh(new T.CylinderGeometry(.045, .045, .022, 18), head); hd.position.x = -.03; hd.scale.set(1, 1, 1.25); g.add(hd);
+      const hole = new T.Mesh(new T.CylinderGeometry(.011, .011, .024, 10), mm("khole", 0x101010)); hole.position.x = -.05; g.add(hole);
+      bx(g, .03, .02, .05, head, .025, 0, 0); bx(g, .12, .012, .022, steel, .09, 0, 0);
+      for (let i = 0; i < 4; i++) bx(g, .014, .012, .012 + (i % 2) * .008, steel, .07 + i * .024, 0, .016 + (i % 2) * .004);
+      bx(g, .012, .013, .026, steel, .15, 0, 0); }
     else if (id === 'cutter') { for (const s2 of [-1, 1]) { const h = bx(g, .38, .03, .035, mm('red', 0xc02020), -.05, 0, s2 * .03); h.rotation.y = s2 * .08; } bx(g, .14, .04, .08, mm('steel', 0x8a8e94, { metalness: .8, roughness: .3 }), .2, 0, 0); }
     else if (id === 'hammer') { bx(g, .34, .035, .035, mm('wood', 0x7a5228), 0, 0, 0); bx(g, .06, .06, .16, mm('steel', 0x8a8e94, { metalness: .8, roughness: .3 }), .17, 0, 0); }
     else if (id === 'screw') { const h = new T.Mesh(new T.CylinderGeometry(.025, .025, .11, 10), mm('yel', 0xf0c020)); h.rotation.z = Math.PI / 2; h.position.x = -.06; g.add(h); const sh = new T.Mesh(new T.CylinderGeometry(.007, .007, .16, 6), mm('steel', 0x8a8e94, { metalness: .8, roughness: .3 })); sh.rotation.z = Math.PI / 2; sh.position.x = .08; g.add(sh); }
-    else if (id === 'code') { const c = document.createElement('canvas'); c.width = 128; c.height = 96; const q = c.getContext('2d'); q.fillStyle = '#f0ead8'; q.fillRect(0, 0, 128, 96); q.fillStyle = '#8a1010'; q.font = 'bold 20px Arial'; q.fillText('SAFE:', 10, 34); q.font = 'bold 34px Courier New'; q.fillText(SAFECODE, 14, 78); const p = new T.Mesh(new T.PlaneGeometry(.2, .15), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c) })); p.rotation.x = -Math.PI / 2; g.add(p); }
-    const gl = new T.PointLight(I.col || 0xd0d8ff, .18, 1.2, 2); gl.position.y = .15; g.add(gl); return g; }
+    else if (id === 'code') { const c = document.createElement('canvas'); c.width = 128; c.height = 96; const q = c.getContext('2d'); q.fillStyle = '#f0ead8'; q.fillRect(0, 0, 128, 96); q.fillStyle = '#8a1010'; q.font = 'bold 20px Arial'; q.fillText('SAFE:', 10, 34); q.font = 'bold 34px Courier New'; q.fillText(SAFECODE, 14, 78); const p = new T.Mesh(new T.PlaneGeometry(.2, .15), new T.MeshStandardMaterial({ map: new T.CanvasTexture(c), roughness: .9 })); p.rotation.x = -Math.PI / 2; g.add(p); }
+    return g; }
   // Behälter: kiste (Holzkiste mit Deckel), kommode (3 Schubladen), box (Werkzeugkasten), schrank (grün, abgeschlossen), truhe (lila), safe (Code)
   function makeCont(type, x, y, z, ry, lock) {
     const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry; scene.add(g); const out = []; const wood = mm('cwood', 0x6a4a2a), dark = mm('cdark', 0x2a2420), metal = mm('cmet', 0x5a5e62, { metalness: .6, roughness: .4 });
@@ -168,7 +174,7 @@
     put('cutter', schrank); put('hammer', truhe); put('blue', safe); put('screw', tiefC.length ? tiefC[Math.floor(r() * tiefC.length)] : grab(() => true));
     // Schlösser an den Türen
     for (const k in LOCKM) if (LOCKM[k].parent) LOCKM[k].parent.remove(LOCKM[k]); LOCKM = {};
-    const pad = (col) => { const g = new T.Group(); const m = new T.MeshStandardMaterial({ color: col, metalness: .7, roughness: .3, emissive: new T.Color(col).multiplyScalar(.2) }); bx(g, .12, .1, .05, m, 0, 0, 0); const sh = new T.Mesh(new T.TorusGeometry(.04, .012, 6, 12, Math.PI), mm('steel', 0x8a8e94, { metalness: .8, roughness: .3 })); sh.position.y = .05; g.add(sh); return g; };
+    const pad = (col) => { const g = new T.Group(); const m = new T.MeshStandardMaterial({ color: col, metalness: .35, roughness: .45 }); bx(g, .12, .1, .05, m, 0, 0, 0); const sh = new T.Mesh(new T.TorusGeometry(.04, .012, 6, 12, Math.PI), mm('steel', 0x8a8e94, { metalness: .8, roughness: .3 })); sh.position.y = .05; g.add(sh); return g; };
     const dm = W.doors.main, dk = W.doors.keller;
     LOCKM.red = pad(0xe02424); LOCKM.red.position.set(dm.x - .45, 1.15, 109.93); LOCKM.blue = pad(0x2a5aff); LOCKM.blue.position.set(dm.x - .45, .8, 109.93);
     LOCKM.chain = new T.Group(); for (let i = 0; i < 9; i++) { const l = new T.Mesh(new T.TorusGeometry(.045, .012, 6, 12), mm('steel', 0x8a8e94, { metalness: .8, roughness: .3 })); l.position.set(-.5 + i * .11, Math.sin(i * .4) * .04, 0); l.rotation.y = i % 2 ? Math.PI / 2 : 0; LOCKM.chain.add(l); } LOCKM.chain.position.set(dm.x - .1, 1.0, 109.92);
