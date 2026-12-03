@@ -96,7 +96,9 @@
   // tiefe Stimme (Sprachausgabe so tief wie möglich + Brummen)
   let VOICE = null; function pickVoice() { try { const vs = speechSynthesis.getVoices(); VOICE = vs.find((v) => /de/i.test(v.lang) && /male|mann|stefan|markus|hans/i.test(v.name)) || vs.find((v) => /de/i.test(v.lang)) || null; } catch (e) { /* egal */ } }
   if (window.speechSynthesis) { speechSynthesis.onvoiceschanged = pickVoice; pickVoice(); }
-  function say(t, o) { o = o || {}; sub((o.who ? o.who + ': ' : '') + t, 3.5); try { if (!window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; if (VOICE) u.voice = VOICE; u.pitch = o.pitch === undefined ? .1 : o.pitch; u.rate = o.rate || .82; u.volume = .9; speechSynthesis.speak(u); } catch (e) { /* egal */ } if (o.deep) tone(52, 1.6, { type: 'sawtooth', vol: .16, a: .1, pos: o.pos }); }
+  function say(t, o) { o = o || {};
+    if (o.who === 'Ruslan' && window.RV && AC) { if (RV.has(t)) { const d = RV.play(AC, outp(o.pos), t, { force: o.force }); if (d) sub('Ruslan: ' + t, d + .6); return; } if (RV.busy(AC)) return; }
+    sub((o.who ? o.who + ': ' : '') + t, 3.5); try { if (!window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; if (VOICE) u.voice = VOICE; u.pitch = o.pitch === undefined ? .1 : o.pitch; u.rate = o.rate || .82; u.volume = .9; speechSynthesis.speak(u); } catch (e) { /* egal */ } if (o.deep) tone(52, 1.6, { type: 'sawtooth', vol: .16, a: .1, pos: o.pos }); }
   const RUSLINES = ['Ich höre euch, Kinder.', 'Kommt raus, kommt raus.', 'Ruslan sieht alles.', 'Wer hat hier Äpfel geworfen?', 'Das Tor bleibt zu. Für immer.', 'Ihr gehört jetzt mir.', 'Ich rieche Angst.', 'Noch ein Tag. Und noch einer.'];
   // ---------- UI-Helfer ----------
   function toast(t, d) { const e = $('toast'); e.innerHTML = t; e.classList.add('on'); S.toastT = d || 2.5; }
@@ -298,7 +300,40 @@
   }
   function updatePusha(dt) { for (const p of PUS) { p.t -= dt; if (p.t <= 0) { p.t = rnd(3, 8); const nodes = p.y < -1 ? W.nodesB : W.nodes.filter((n) => !n.att && !n.lad); const n = pick(nodes); p.tx = n.x; p.tz = n.z; if (Math.random() < .3 && Math.hypot(P.x - p.x, P.z - p.z) < 20) { tone(520, .12, { type: 'square', vol: .1, pos: p }); tone(480, .14, { type: 'square', vol: .1, pos: p, delay: .15 }); } } const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz); const sp = d > .3 ? 1.4 : 0; if (sp) { p.x += dx / d * sp * dt; p.z += dz / d * sp * dt; p.yaw = Math.atan2(dx, dz); } const o = { x: p.x, z: p.z }; collide(o, .25, p.y, .5, .3); p.x = o.x; p.z = o.z; p.anim(sp ? 'walk' : 'idle', dt, 1); p.g.position.set(p.x, p.y, p.z); p.g.rotation.y = p.yaw; } }
   // ---------- Bots (Mitspieler ohne Freunde) ----------
-  function updateBots(dt) { let i = 0; for (const o of OTHERS.values()) { if (!o.bot) continue; i++; const ang = P.yaw + (i % 2 ? .9 : -.9), want = { x: P.x + Math.sin(ang) * 1.6, z: P.z + Math.cos(ang) * 1.6 }; if (Math.abs(o.y - P.y) > 1.5) { o.x = P.x; o.y = P.y; o.z = P.z; } const dx = want.x - o.x, dz = want.z - o.z, d = Math.hypot(dx, dz); const sp = d > 2.5 ? 4 : d > .4 ? 2.4 : 0; if (sp) { o.x += dx / d * sp * dt; o.z += dz / d * sp * dt; o.yaw = Math.atan2(dx, dz); } const q = { x: o.x, z: o.z }; collide(q, .25, o.y, 1.4, .32); o.x = q.x; o.z = q.z; const g = groundAt(o.x, o.z, o.y + .4); if (g > -40) o.y = g; o.crouch = P.crouch; o.crawl = P.crawl; o.model.anim(P.crawl ? 'crawl' : P.crouch ? 'crouch' : sp > 3 ? 'run' : sp ? 'walk' : 'idle', dt, 1); o.model.g.position.set(o.x, o.y, o.z); o.model.g.rotation.y = o.yaw; } }
+  function updateBots(dt) { // Bots: suchen selbst (langsam, ungeschickt), halten Abstand zu dir, fliehen vor Ruslan
+    const nodesG = W.nodes.filter((n) => !n.lad && Math.abs(n.y) < .5); const bots = [...OTHERS.values()].filter((o) => o.bot);
+    const taken = new Set(bots.map((b) => b.cont).filter((c) => c != null));
+    const pickTask = (o) => {
+      o.cont = null; o.door = null;
+      const need = (S.locks.main || []).filter((l) => S.inv[LOCKS[l].need]);
+      if (need.length && Math.random() < .3) { o.door = need[0]; o.goal = { x: W.doors.main.x - .4, y: 0, z: 108.6 }; o.task = 'go'; return; }
+      const cs = CONT.filter((c) => !c.open && !taken.has(c.id) && !c.lock && W.areaAt(c.x, c.y + .5, c.z) === 'garage' && c.y < 2 && Math.hypot(c.x - P.x, c.z - P.z) > 7 && bots.every((b) => b === o || Math.hypot(c.x - b.x, c.z - b.z) > 6));
+      const open = ITEMS.filter((it) => it.c.open && !S.taken[it.id] && W.areaAt(it.c.x, it.c.y + .5, it.c.z) === 'garage' && it.c.y < 2);
+      if (open.length && Math.random() < .5) { const it = open[0]; o.cont = it.c.id; o.goal = { x: it.c.x, y: 0, z: it.c.z }; o.task = 'go'; return; }
+      if (cs.length && Math.random() < .8) { const c = pick(cs); o.cont = c.id; taken.add(c.id); o.goal = { x: c.x, y: 0, z: c.z }; o.task = 'go'; return; }
+      const far = nodesG.filter((n) => Math.hypot(n.x - P.x, n.z - P.z) > 10); o.goal = pick(far.length ? far : nodesG); o.task = 'go';
+    };
+    for (const o of bots) {
+      o.path = o.path || []; o.wait = (o.wait || 0) - dt; let spd = 0, an = 'idle';
+      if (Math.abs(o.y) > .6) { o.y = 0; o.path = []; } // Bots bleiben in der Garage
+      const ruD = RU && Math.abs(RU.y - o.y) < 1.5 ? Math.hypot(RU.x - o.x, RU.z - o.z) : 99;
+      if (ruD < 9 && o.task !== 'flee') { o.task = 'flee'; o.cont = null; const far = nodesG.filter((n) => Math.hypot(n.x - RU.x, n.z - RU.z) > 18); o.goal = pick(far.length ? far : nodesG); o.path = []; }
+      if (o.task === 'flee') { spd = 3.4; an = 'run'; if (Math.hypot(o.goal.x - o.x, o.goal.z - o.z) < 1.2 || ruD > 17) { o.task = 'idle'; o.wait = rnd(3, 7); o.crouch = true; } }
+      else if (!o.task || o.task === 'idle') { an = o.crouch ? 'crouch' : 'idle'; if (o.wait <= 0) { o.crouch = false; pickTask(o); o.path = []; } }
+      else if (o.task === 'go') { spd = 1.7; an = 'walk';
+        if (Math.hypot(P.x - o.x, P.z - o.z) < 3 && o.cont == null && !o.door) { pickTask(o); o.path = []; } // nicht an dir kleben
+        if (Math.hypot(o.goal.x - o.x, o.goal.z - o.z) < (o.cont != null ? 1.7 : 1.1)) { spd = 0; if (o.cont != null || o.door) { o.task = 'search'; o.wait = rnd(4, 9); } else { o.task = 'idle'; o.wait = rnd(2, 6); } } }
+      else if (o.task === 'search') { an = 'crouch'; const c = o.cont != null ? CONT[o.cont] : null; if (c) o.yaw = Math.atan2(c.x - o.x, c.z - o.z);
+        if (o.wait <= 0) {
+          if (o.door) { if (Math.random() < .6) act({ a: 'unlock', door: 'main', lock: o.door }); }
+          else if (c && !c.open) { if (Math.random() < .55) act({ a: 'open', c: c.id }); else { o.wait = rnd(3, 6); continue; } } // fummelt rum
+          else if (c && c.open) { const it = ITEMS.find((q) => q.c === c && !S.taken[q.id]); if (it && Math.random() < .7) { act({ a: 'pick', id: it.id }); } }
+          if (c && c.open && ITEMS.some((q) => q.c === c && !S.taken[q.id])) { o.wait = rnd(2, 5); continue; }
+          o.cont = null; o.door = null; o.task = 'idle'; o.wait = rnd(4, 10); } }
+      if (spd > 0 && o.goal) moveAlong(o, nodesG, o.goal, spd, dt, .25);
+      o.crawl = false; o.model.anim(an, dt, 1); o.model.g.position.set(o.x, o.y, o.z); o.model.g.rotation.y = o.yaw;
+    }
+  }
   // ---------- Gefangen / Tage ----------
   function caught(why) { if (S.state !== 'play') return; if (S.net && !S.host) return; S.state = 'caughtFx'; S.cT = 0; snd.scream(); $('red').classList.add('on'); if (S.net) netSend('x', { a: 'caught', why }); doCaught(why); }
   function doCaught(why) { POST.mat.uniforms.red.value = 1; S.state = 'caughtFx'; S.cT = 0; $('caughtTxt').textContent = why; $('caught').classList.remove('hide'); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { /* egal */ } }
@@ -408,5 +443,5 @@
   let mT = 0; function menuCam(dt) { mT += dt; if (!built) { buildWorld(); setupGraph(); spawnChars(); } camera.position.set(11 + Math.sin(mT * .1) * 5, 1.4, 40 + Math.sin(mT * .05) * 20); camera.lookAt(11, 1.4, 70); RU.anim('walk', dt, .5); RU.x = 11; RU.z = 64 + Math.sin(mT * .2) * 3; RU.yaw = Math.PI; place(RU); for (const l of W.lamps) { l.l.intensity = Math.random() < .02 ? 0 : l.base * .6; } }
   renderLobby(); requestAnimationFrame(loop);
   window.FNX = { T, scene, flash, canvas, S, W, get RU() { return RU; }, built: () => built };
-  if (DEBUG) window.FN = { REND: R, S, P, W, startGame, ending, caught, get RU() { return RU; }, get N2() { return N2; }, ITEMS, CONT, applyAct, nextDay, placeItems };
+  if (DEBUG) window.FN = { REND: R, S, P, W, OTHERS, startGame, ending, caught, get RU() { return RU; }, get N2() { return N2; }, ITEMS, CONT, applyAct, nextDay, placeItems };
 })();
