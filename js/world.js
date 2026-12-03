@@ -45,7 +45,9 @@
     // ===== GARAGE (14 × 110 m, 4,2 m hoch) =====
     const GH = 4.2;
     // Boden mit Loch für die Kellertreppe (x 0.3–2.3, z 28–36)
-    mesh(0, -.25, 0, GW, 0, 110, conc, 4, null).visible = true;
+    mesh(2.3, -.25, 0, GW, 0, 110, conc, 4, null); mesh(0, -.25, 0, 2.3, 0, 28, conc, 4, null); mesh(0, -.25, 36, 2.3, 0, 110, conc, 4, null); mesh(0, -.25, 28, .3, 0, 36, conc, 4, null);
+    // Warnstreifen ums Kellerloch + Licht über der Treppe
+    { const ys = M('', 0xd8b020, 1, 1, { roughness: .6 }), bk = M('', 0x151515); for (let i = 0; i < 8; i++) { mesh(2.3, .001, 28 + i, 2.42, .012, 28.5 + i, ys); mesh(2.3, .001, 28.5 + i, 2.42, .012, 29 + i, bk); } mesh(.3, .001, 27.88, 2.42, .012, 28, ys); { const bl = new T.Mesh(new T.SphereGeometry(.07, 10, 8), new T.MeshBasicMaterial({ color: 0xffe0a0 })); bl.position.set(.38, -1.0, 32.5); scene.add(bl); const pl = new T.PointLight(0xffd8a0, .9, 8, 2); pl.position.set(.6, -1.0, 32.5); scene.add(pl); } }
     B(2.3, -.25, 0, GW, 0, 110, null); B(0, -.25, 0, 2.3, 0, 28, null); B(0, -.25, 36, 2.3, 0, 110, null);
     { const holeCover = mesh(.3, -.24, 28, 2.3, .002, 36, new T.MeshBasicMaterial({ color: 0x000000 })); holeCover.visible = false; }
     // Wände
@@ -89,17 +91,24 @@
     // Autos
     const car = (x, zz, col, ry) => { const g = new T.Group(); const p = M('', col, 1, 1, { metalness: .6, roughness: .35 }), gl = new T.MeshStandardMaterial({ color: 0x0a1218, metalness: .9, roughness: .1 }), blk = M('', 0x111111); const b1 = new T.Mesh(new T.BoxGeometry(1.8, .7, 4.3), p); b1.position.y = .65; g.add(b1); const b2 = new T.Mesh(new T.BoxGeometry(1.6, .55, 2.2), gl); b2.position.set(0, 1.25, -.2); g.add(b2); for (const [sx, sz] of [[-1, 1.35], [1, 1.35], [-1, -1.35], [1, -1.35]]) { const w = new T.Mesh(new T.CylinderGeometry(.34, .34, .24, 18), blk); w.rotation.z = Math.PI / 2; w.position.set(sx * .88, .34, sz); g.add(w); } g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); g.position.set(x, 0, zz); g.rotation.y = ry; scene.add(g); B(x - 1.1, 0, zz - 2.3, x + 1.1, 1.6, zz + 2.3, null); };
     void car;
-    { // Traktor (vorne links): hohe Achse, große Hinterräder
-      const g = new T.Group(), gr = M('', 0x2a6a2a, 1, 1, { metalness: .3, roughness: .6 }), blk = M('', 0x141414), ye = M('', 0xd8b020, 1, 1, { roughness: .5 }), gl = new T.MeshStandardMaterial({ color: 0x0a1218, metalness: .8, roughness: .15, transparent: true, opacity: .55 });
+    { // Rasenmäher-Traktor (vorne links): grau-silber, ohne Dach, auf Holzklötzen aufgebockt – drunter kriechen
+      const g = new T.Group(), sil = M('', 0xa8adb2, 1, 1, { metalness: .75, roughness: .32 }), dg = M('', 0x4a4e52, 1, 1, { metalness: .5, roughness: .5 }), blk = M('', 0x141414), rub = M('', 0x1c1c1c, 1, 1, { roughness: .9 }), wd = M('wood', 0x8a6a48), wht = new T.MeshStandardMaterial({ color: 0xf0f0e8, emissive: 0x30302a, roughness: .2 });
       const add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
-      add(new T.BoxGeometry(1.1, .45, 3.8), gr, 0, 1.05, .2); add(new T.BoxGeometry(1.0, .8, 1.7), gr, 0, 1.6, 1.3); add(new T.BoxGeometry(.9, .1, .1), blk, 0, 1.4, 2.16);
-      add(new T.BoxGeometry(1.7, .15, 1.7), gr, 0, 1.36, -.9); for (const [x, zz] of [[-.8, -.1], [.8, -.1], [-.8, -1.7], [.8, -1.7]]) add(new T.BoxGeometry(.07, 1.5, .07), blk, x, 2.1, zz); add(new T.BoxGeometry(1.75, .1, 1.75), gr, 0, 2.9, -.9);
-      for (const [x, zz] of [[0, -.08], [0, -1.72]]) add(new T.BoxGeometry(1.5, 1.3, .03), gl, x, 2.1, zz); for (const x of [-.82, .82]) add(new T.BoxGeometry(.03, 1.3, 1.5), gl, x, 2.1, -.9);
-      add(new T.BoxGeometry(.5, .35, .5), blk, 0, 1.6, -1.0); for (const x of [-1.05, 1.05]) { const w = add(new T.CylinderGeometry(.85, .85, .48, 24), blk, x, .85, -.9); w.rotation.z = Math.PI / 2; const h = add(new T.CylinderGeometry(.42, .42, .5, 16), ye, x, .85, -.9); h.rotation.z = Math.PI / 2; }
-      for (const x of [-.78, .78]) { const w = add(new T.CylinderGeometry(.5, .5, .32, 20), blk, x, .5, 1.5); w.rotation.z = Math.PI / 2; const h = add(new T.CylinderGeometry(.24, .24, .34, 12), ye, x, .5, 1.5); h.rotation.z = Math.PI / 2; }
+      const bs = .62; // Unterkante Rahmen (auf Klötzen)
+      add(new T.BoxGeometry(1.0, .12, 2.7), dg, 0, bs + .06, 0); // Rahmen
+      add(new T.BoxGeometry(.96, .42, 1.1), sil, 0, bs + .33, .78); add(new T.BoxGeometry(.86, .1, 1.05), sil, 0, bs + .58, .76); // Motorhaube
+      add(new T.BoxGeometry(.8, .3, .04), blk, 0, bs + .3, 1.34); for (const x of [-.28, .28]) add(new T.BoxGeometry(.16, .08, .03), wht, x, bs + .5, 1.35); // Kühlergrill + Scheinwerfer
+      add(new T.BoxGeometry(1.25, .22, 1.0), sil, 0, bs + .38, -.72); for (const x of [-.6, .6]) add(new T.BoxGeometry(.32, .08, .95), sil, x, bs + .7, -.75); // Heck + Kotflügel
+      add(new T.BoxGeometry(.52, .12, .46), blk, 0, bs + .58, -.55); add(new T.BoxGeometry(.52, .42, .1), blk, 0, bs + .8, -.8); // Sitz (kein Dach)
+      { const col = add(new T.CylinderGeometry(.03, .03, .62, 8), blk, 0, bs + .7, .2); col.rotation.x = -.55; const sw = add(new T.TorusGeometry(.17, .025, 8, 20), blk, 0, bs + .98, .06); sw.rotation.x = -1.05; }
+      add(new T.BoxGeometry(1.4, .1, .85), dg, 0, bs + .02, .05); // Mähwerk
+      { const ex = add(new T.CylinderGeometry(.035, .035, .3, 8), dg, .32, bs + .75, .55); void ex; }
+      for (const x of [-.74, .74]) { const w = add(new T.CylinderGeometry(.42, .42, .3, 22), rub, x, bs + .08, -.75); w.rotation.z = Math.PI / 2; const h = add(new T.CylinderGeometry(.2, .2, .31, 14), sil, x, bs + .08, -.75); h.rotation.z = Math.PI / 2; }
+      for (const x of [-.6, .6]) { const w = add(new T.CylinderGeometry(.27, .27, .2, 18), rub, x, bs + .04, .9); w.rotation.z = Math.PI / 2; const h = add(new T.CylinderGeometry(.12, .12, .21, 12), sil, x, bs + .04, .9); h.rotation.z = Math.PI / 2; }
+      for (const [x, zz] of [[-.42, -1.1], [.42, -1.1], [-.42, 1.1], [.42, 1.1]]) add(new T.BoxGeometry(.28, bs, .28), wd, x, bs / 2, zz); // Holzklötze
       g.position.set(2.4, 0, 3.6); scene.add(g);
-      B(1.85, .62, 1.4, 2.95, 3, 6.0, null, 0, { tag: 'veh' }); B(.3, .62, 1.4, 4.5, 3, 4.1, null, 0, { tag: 'veh' }); for (const x of [1.35, 3.45]) B(x - .25, 0, 1.85, x + .25, 1.7, 3.55, null, 0, { tag: 'veh' }); for (const x of [1.62, 3.18]) B(x - .16, 0, 4.6, x + .16, 1.0, 5.6, null, 0, { tag: 'veh' });
-      W.hz.push({ x0: 1.75, z0: 3.6, x1: 3.05, z1: 6.0, y: 0, under: true }, { x0: 1.6, z0: 1.4, x1: 3.2, z1: 3.6, y: 0, under: true }); }
+      B(1.75, .62, 2.25, 3.05, 1.9, 4.95, null, 0, { tag: 'veh' }); for (const [x, zz] of [[1.98, 2.5], [2.82, 2.5], [1.98, 4.7], [2.82, 4.7]]) B(x - .14, 0, zz - .14, x + .14, .62, zz + .14, null, 0, { tag: 'veh' });
+      W.hz.push({ x0: 1.8, z0: 2.3, x1: 3.0, z1: 4.9, y: 0, under: true }); }
     { // Aufgebocktes Auto (hinten rechts): ohne Räder auf Böcken – man kriecht drunter
       const g = new T.Group(), p = M('', 0x5a1a1a, 1, 1, { metalness: .55, roughness: .4 }), gl = new T.MeshStandardMaterial({ color: 0x0a1218, metalness: .9, roughness: .1 }), blk = M('', 0x111111), rs = M('metal', 0x8a5a3a, 1, 1, { metalness: .5, roughness: .7 });
       const add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };

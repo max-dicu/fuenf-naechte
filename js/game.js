@@ -4,7 +4,7 @@
   const T = THREE, $ = (id) => document.getElementById(id);
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
   const DEBUG = /debug/.test(location.search);
-  const isTouch = matchMedia('(pointer:coarse)').matches;
+  const isTouch = (matchMedia('(pointer:coarse)').matches || (navigator.maxTouchPoints > 1 && /Macintosh|iPad/.test(navigator.userAgent)));
   // ---------- Renderer (scharf, nicht verzerrt) ----------
   const canvas = $('c');
   const R = new T.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
