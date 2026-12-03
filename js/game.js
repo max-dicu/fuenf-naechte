@@ -319,8 +319,8 @@
       const ruD = RU && Math.abs(RU.y - o.y) < 1.5 ? Math.hypot(RU.x - o.x, RU.z - o.z) : 99;
       if (ruD < 9 && o.task !== 'flee') { o.task = 'flee'; o.cont = null; const far = nodesG.filter((n) => Math.hypot(n.x - RU.x, n.z - RU.z) > 18); o.goal = pick(far.length ? far : nodesG); o.path = []; }
       if (o.task === 'flee') { spd = 3.4; an = 'run'; if (Math.hypot(o.goal.x - o.x, o.goal.z - o.z) < 1.2 || ruD > 17) { o.task = 'idle'; o.wait = rnd(3, 7); o.crouch = true; } }
-      else if (!o.task || o.task === 'idle') { an = o.crouch ? 'crouch' : 'idle'; if (o.wait <= 0) { o.crouch = false; pickTask(o); o.path = []; } }
-      else if (o.task === 'go') { spd = 1.7; an = 'walk';
+      else if (!o.task || o.task === 'idle') { an = o.crouch ? 'crouch' : 'idle'; if (o.wait <= 0) { o.crouch = false; pickTask(o); o.goT = 0; o.path = []; } }
+      else if (o.task === 'go') { spd = 1.7; an = 'walk'; o.goT = (o.goT || 0) + dt; if (o.goT > 25) { o.goT = 0; o.task = 'idle'; o.wait = rnd(1, 3); o.cont = null; o.door = null; }
         if (Math.hypot(P.x - o.x, P.z - o.z) < 3 && o.cont == null && !o.door) { pickTask(o); o.path = []; } // nicht an dir kleben
         if (Math.hypot(o.goal.x - o.x, o.goal.z - o.z) < (o.cont != null ? 1.7 : 1.1)) { spd = 0; if (o.cont != null || o.door) { o.task = 'search'; o.wait = rnd(4, 9); } else { o.task = 'idle'; o.wait = rnd(2, 6); } } }
       else if (o.task === 'search') { an = 'crouch'; const c = o.cont != null ? CONT[o.cont] : null; if (c) o.yaw = Math.atan2(c.x - o.x, c.z - o.z);
